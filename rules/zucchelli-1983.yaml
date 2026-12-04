@@ -1,0 +1,604 @@
+schema_version: "1.0.0"
+kind: "urbanism_rules_profile"
+
+profile:
+  id: "zucchelli-1983"
+  version: "1.0.0"
+  label: "Zucchelli 1983 — pré-dimensionnement urbain"
+  locale: "fr-FR"
+  status: "reference"
+  description: >-
+    Profil de référence pour le pré-dimensionnement d'un programme de logements
+    et d'équipements à l'échelle d'un site.
+  source:
+    author: "Alberto Zucchelli"
+    title: "Introduction à l'urbanisme opérationnel et à la composition urbaine"
+    publisher: "OPU"
+    year: 1983
+    citation_key: "zucchelli1983"
+    page_citations_verified: false
+    note: >-
+      Les valeurs explicitement fournies dans le brief sont reprises ici.
+      Les références page par page doivent être vérifiées sur l'ouvrage avant
+      publication académique.
+  engine_compatibility: ">=0.1.0 <0.2.0"
+  disclaimer: >-
+    Outil pédagogique d'aide au pré-dimensionnement. Il ne remplace ni un PLU,
+    ni une étude de faisabilité, ni un avis réglementaire.
+
+units:
+  canonical:
+    area: "m2"
+    population: "habitants"
+    dwellings: "logements"
+    levels: "niveaux"
+    ratio: "ratio"
+    density: "hab/ha"
+  conversions:
+    ha_to_m2: 10000.0
+  display:
+    area: ["m2", "ha"]
+    area_decimals:
+      m2: 0
+      ha: 2
+    ratio_decimals: 3
+    levels_decimals: 2
+    percent_decimals: 1
+
+validation:
+  population:
+    gt: 0
+  site_area_m2:
+    gt: 0
+  tol:
+    gt: 0
+  cos:
+    ge: 0
+  ces:
+    gt: 0
+    le: 1
+  green_m2_per_inhabitant:
+    ge: 0
+  facilities_m2_per_inhabitant:
+    ge: 0
+  roads_m2:
+    ge: 0
+  avg_dwelling_area_min_m2:
+    gt: 0
+
+rounding:
+  policy: "exact_internal"
+  display: "half_up"
+  dwellings:
+    program_count: "ceil"
+    use_for_average_dwelling_area: "exact"
+    note: >-
+      Les calculs internes conservent la valeur exacte P / TOL. Le nombre entier
+      de logements est utilisé pour l'affichage programmatique et l'export.
+      La surface moyenne par logement utilise la valeur exacte par défaut.
+
+norms:
+  green_space:
+    value: 10.0
+    unit: "m2/habitant"
+    basis: "population"
+    label: "Espaces verts"
+    source_ref: "zucchelli1983"
+    source_note: "Valeur par défaut du brief."
+  facilities:
+    value: 15.0
+    unit: "m2/habitant"
+    basis: "population"
+    label: "Équipements publics"
+    source_ref: "zucchelli1983"
+    source_note: "Valeur par défaut du brief; ventilation à définir."
+
+allocations:
+  green_space:
+    mode: "norm"
+    manual_m2: null
+    note: "mode=norm utilise P × norme; mode=manual utilise manual_m2."
+  facilities:
+    mode: "norm"
+    manual_m2: null
+    ventilation:
+      enabled: false
+      total_required_pct: 100.0
+      tolerance_pct: 0.01
+      items: []
+      note: >-
+        Aucune ventilation par défaut: les sous-catégories sont définies par
+        l'utilisateur ou par un profil local. Ne pas inventer de parts
+        sectorielles au nom de Zucchelli.
+  roads:
+    mode: "manual"
+    manual_m2: null
+    ratio_of_site: null
+    frame_grid:
+      block_width_m: null
+      block_depth_m: null
+      road_width_m: null
+      orientation_deg: null
+      formula_id: "roads_grid"
+      assumptions:
+        - "Grille rectangulaire régulière, voirie de largeur constante."
+        - "Les limites du site ne sont pas traitées comme des demi-voiries."
+        - "L'orientation est une métadonnée de composition; elle n'entre pas dans le calcul de surface."
+  other:
+    enabled: false
+    items: []
+
+formulas:
+  - id: dwellings_exact
+    label: "Nombre de logements (exact)"
+    expression: "P / TOL"
+    result:
+      key: "dwellings_exact"
+      unit: "logements"
+      decimals: 2
+    inputs:
+      - { key: "population", symbol: "P", unit: "habitants" }
+      - { key: "tol", symbol: "TOL", unit: "habitants/logement" }
+    depends_on: []
+    source_ref: "zucchelli1983"
+    explanation: "Population à loger divisée par le taux d'occupation moyen des logements."
+
+  - id: dwellings_planned
+    label: "Nombre de logements (programme)"
+    expression: "ceil(P / TOL)"
+    result:
+      key: "dwellings_planned"
+      unit: "logements"
+      decimals: 0
+    inputs:
+      - { key: "population", symbol: "P", unit: "habitants" }
+      - { key: "tol", symbol: "TOL", unit: "habitants/logement" }
+    depends_on: ["dwellings_exact"]
+    source_ref: "zucchelli1983"
+    explanation: "Nombre entier de logements à programmer; arrondi supérieur de la valeur exacte."
+
+  - id: built_footprint
+    label: "Emprise bâtie"
+    expression: "S × CES"
+    result:
+      key: "built_footprint_m2"
+      unit: "m2"
+      decimals: 0
+    inputs:
+      - { key: "site_area_m2", symbol: "S", unit: "m2" }
+      - { key: "ces", symbol: "CES", unit: "ratio" }
+    depends_on: []
+    source_ref: "zucchelli1983"
+    explanation: "Surface du site multipliée par le coefficient d'emprise au sol."
+
+  - id: floor_area
+    label: "Surface de plancher (SDP)"
+    expression: "S × COS"
+    result:
+      key: "floor_area_m2"
+      unit: "m2"
+      decimals: 0
+    inputs:
+      - { key: "site_area_m2", symbol: "S", unit: "m2" }
+      - { key: "cos", symbol: "COS", unit: "ratio" }
+    depends_on: []
+    source_ref: "zucchelli1983"
+    explanation: "Surface du site multipliée par le coefficient d'occupation des sols."
+
+  - id: avg_levels
+    label: "Nombre moyen de niveaux"
+    expression: "COS / CES"
+    result:
+      key: "avg_levels"
+      unit: "niveaux"
+      decimals: 2
+    inputs:
+      - { key: "cos", symbol: "COS", unit: "ratio" }
+      - { key: "ces", symbol: "CES", unit: "ratio" }
+    depends_on: []
+    source_ref: "zucchelli1983"
+    explanation: "Rapport du COS au CES; donne la hauteur moyenne théorique en niveaux."
+
+  - id: avg_dwelling_area
+    label: "Surface moyenne par logement"
+    expression: "SDP / Nb logements"
+    result:
+      key: "avg_dwelling_area_m2"
+      unit: "m2/logement"
+      decimals: 1
+    inputs:
+      - { key: "floor_area_m2", symbol: "SDP", unit: "m2" }
+      - { key: "dwellings_exact", symbol: "Nb logements", unit: "logements" }
+    depends_on: ["floor_area", "dwellings_exact"]
+    source_ref: "zucchelli1983"
+    explanation: "Surface de plancher divisée par le nombre exact de logements."
+
+  - id: green_required
+    label: "Espaces verts requis"
+    expression: "P × norme_espaces_verts"
+    result:
+      key: "green_required_m2"
+      unit: "m2"
+      decimals: 0
+    inputs:
+      - { key: "population", symbol: "P", unit: "habitants" }
+      - { key: "norms.green_space.value", symbol: "norme espaces verts", unit: "m2/habitant" }
+    depends_on: []
+    source_ref: "zucchelli1983"
+    explanation: "Population multipliée par le ratio d'espaces verts par habitant."
+
+  - id: green_allocated
+    label: "Espaces verts alloués"
+    expression: "mode=norm ? espaces_verts_requis : manual_m2"
+    result:
+      key: "green_allocated_m2"
+      unit: "m2"
+      decimals: 0
+    inputs:
+      - { key: "allocations.green_space.mode", symbol: "mode", unit: "enum" }
+      - { key: "green_required_m2", symbol: "espaces verts requis", unit: "m2" }
+      - { key: "allocations.green_space.manual_m2", symbol: "saisie", unit: "m2" }
+    depends_on: ["green_required"]
+    source_ref: "outil"
+    explanation: "Allocation retenue pour le bilan: norme ou saisie manuelle."
+
+  - id: facilities_required
+    label: "Équipements requis"
+    expression: "P × norme_équipements"
+    result:
+      key: "facilities_required_m2"
+      unit: "m2"
+      decimals: 0
+    inputs:
+      - { key: "population", symbol: "P", unit: "habitants" }
+      - { key: "norms.facilities.value", symbol: "norme équipements", unit: "m2/habitant" }
+    depends_on: []
+    source_ref: "zucchelli1983"
+    explanation: "Population multipliée par le ratio d'équipements par habitant."
+
+  - id: facilities_allocated
+    label: "Équipements alloués"
+    expression: "mode=norm ? équipements_requis : manual_m2"
+    result:
+      key: "facilities_allocated_m2"
+      unit: "m2"
+      decimals: 0
+    inputs:
+      - { key: "allocations.facilities.mode", symbol: "mode", unit: "enum" }
+      - { key: "facilities_required_m2", symbol: "équipements requis", unit: "m2" }
+      - { key: "allocations.facilities.manual_m2", symbol: "saisie", unit: "m2" }
+    depends_on: ["facilities_required"]
+    source_ref: "outil"
+    explanation: "Allocation retenue pour le bilan: norme ou saisie manuelle."
+
+  - id: roads
+    label: "Voirie"
+    expression: "manual_m2 | ratio_of_site × S | estimation sur trame"
+    result:
+      key: "roads_m2"
+      unit: "m2"
+      decimals: 0
+    inputs:
+      - { key: "roads.mode", symbol: "mode", unit: "enum" }
+      - { key: "roads.manual_m2", symbol: "V", unit: "m2" }
+      - { key: "roads.ratio_of_site", symbol: "r", unit: "ratio" }
+      - { key: "site_area_m2", symbol: "S", unit: "m2" }
+    depends_on: []
+    source_ref: "outil"
+    source_note: >-
+      La trame est un paramètre de composition; l'estimation de voirie est
+      propre à l'outil et ne doit pas être présentée comme une norme Zucchelli.
+    explanation: "Selon le mode choisi: saisie directe, ratio du site, ou estimation paramétrique de trame."
+
+  - id: roads_grid
+    label: "Voirie estimée sur trame"
+    expression: "S × (1 − (li × pi) / ((li + lv) × (pi + lv)))"
+    result:
+      key: "roads_grid_m2"
+      unit: "m2"
+      decimals: 0
+    inputs:
+      - { key: "site_area_m2", symbol: "S", unit: "m2" }
+      - { key: "roads.frame_grid.block_width_m", symbol: "li", unit: "m" }
+      - { key: "roads.frame_grid.block_depth_m", symbol: "pi", unit: "m" }
+      - { key: "roads.frame_grid.road_width_m", symbol: "lv", unit: "m" }
+    depends_on: []
+    source_ref: "outil"
+    explanation: "Estimation d'une grille régulière: part du module non occupée par les îlots."
+
+  - id: other_allocated
+    label: "Autres affectations"
+    expression: "somme(autres.items.area_m2)"
+    result:
+      key: "other_allocated_m2"
+      unit: "m2"
+      decimals: 0
+    inputs:
+      - { key: "allocations.other.enabled", symbol: "actif", unit: "boolean" }
+      - { key: "allocations.other.items", symbol: "autres", unit: "liste" }
+    depends_on: []
+    source_ref: "outil"
+    explanation: "Somme optionnelle d'affectations complémentaires (parking, espaces publics, etc.)."
+
+  - id: allocated_total
+    label: "Total affecté"
+    expression: "emprise_bâtie + espaces_verts_alloués + équipements_alloués + voirie + autres"
+    result:
+      key: "allocated_total_m2"
+      unit: "m2"
+      decimals: 0
+    inputs:
+      - { key: "built_footprint_m2", symbol: "emprise bâtie", unit: "m2" }
+      - { key: "green_allocated_m2", symbol: "espaces verts alloués", unit: "m2" }
+      - { key: "facilities_allocated_m2", symbol: "équipements alloués", unit: "m2" }
+      - { key: "roads_m2", symbol: "voirie", unit: "m2" }
+      - { key: "other_allocated_m2", symbol: "autres", unit: "m2" }
+    depends_on: ["built_footprint", "green_allocated", "facilities_allocated", "roads", "other_allocated"]
+    source_ref: "zucchelli1983"
+    explanation: "Somme des affectations foncières. La SDP n'entre pas dans ce bilan."
+
+  - id: balance_remainder
+    label: "Reste non affecté"
+    expression: "S − total_affecté"
+    result:
+      key: "balance_remainder_m2"
+      unit: "m2"
+      decimals: 0
+    inputs:
+      - { key: "site_area_m2", symbol: "S", unit: "m2" }
+      - { key: "allocated_total_m2", symbol: "total affecté", unit: "m2" }
+    depends_on: ["allocated_total"]
+    source_ref: "zucchelli1983"
+    explanation: "Surface du site moins les affectations; une valeur négative signale un déficit."
+
+  - id: balance_over
+    label: "Dépassement du bilan"
+    expression: "max(0, total_affecté − S)"
+    result:
+      key: "balance_over_m2"
+      unit: "m2"
+      decimals: 0
+    inputs:
+      - { key: "allocated_total_m2", symbol: "total affecté", unit: "m2" }
+      - { key: "site_area_m2", symbol: "S", unit: "m2" }
+    depends_on: ["allocated_total"]
+    source_ref: "outil"
+    explanation: "Montant du déficit foncier, nul si le bilan est équilibré ou excédentaire."
+
+  - id: balance_remainder_pct
+    label: "Part non affectée"
+    expression: "reste / S × 100"
+    result:
+      key: "balance_remainder_pct"
+      unit: "%"
+      decimals: 1
+    inputs:
+      - { key: "balance_remainder_m2", symbol: "reste", unit: "m2" }
+      - { key: "site_area_m2", symbol: "S", unit: "m2" }
+    depends_on: ["balance_remainder"]
+    source_ref: "outil"
+    explanation: "Part de la surface du site laissée non affectée."
+
+  - id: density
+    label: "Densité résidentielle"
+    expression: "P / (S / 10 000)"
+    result:
+      key: "density_hab_per_ha"
+      unit: "hab/ha"
+      decimals: 1
+    inputs:
+      - { key: "population", symbol: "P", unit: "habitants" }
+      - { key: "site_area_m2", symbol: "S", unit: "m2" }
+    depends_on: []
+    source_ref: "zucchelli1983"
+    explanation: "Population ramenée à l'hectare."
+
+  - id: dwellings_per_ha
+    label: "Logements par hectare"
+    expression: "(P / TOL) / (S / 10 000)"
+    result:
+      key: "dwellings_per_ha"
+      unit: "logements/ha"
+      decimals: 1
+    inputs:
+      - { key: "population", symbol: "P", unit: "habitants" }
+      - { key: "tol", symbol: "TOL", unit: "habitants/logement" }
+      - { key: "site_area_m2", symbol: "S", unit: "m2" }
+    depends_on: ["dwellings_exact"]
+    source_ref: "zucchelli1983"
+    explanation: "Nombre de logements ramené à l'hectare."
+
+  - id: floor_area_per_inhabitant
+    label: "SDP par habitant"
+    expression: "SDP / P"
+    result:
+      key: "floor_area_per_inhabitant_m2"
+      unit: "m2/habitant"
+      decimals: 1
+    inputs:
+      - { key: "floor_area_m2", symbol: "SDP", unit: "m2" }
+      - { key: "population", symbol: "P", unit: "habitants" }
+    depends_on: ["floor_area"]
+    source_ref: "zucchelli1983"
+    explanation: "Surface de plancher rapportée à la population."
+
+  - id: allocation_share
+    label: "Part du site"
+    expression: "aire_catégorie / S × 100"
+    result:
+      key: "share_pct"
+      unit: "%"
+      decimals: 1
+    inputs:
+      - { key: "category_area_m2", symbol: "aire catégorie", unit: "m2" }
+      - { key: "site_area_m2", symbol: "S", unit: "m2" }
+    depends_on: []
+    source_ref: "outil"
+    explanation: "Part de chaque affectation dans la surface du site."
+
+  - id: green_actual_ratio
+    label: "Ratio réel d'espaces verts"
+    expression: "espaces_verts_alloués / P"
+    result:
+      key: "green_actual_m2_per_inhabitant"
+      unit: "m2/habitant"
+      decimals: 1
+    inputs:
+      - { key: "green_allocated_m2", symbol: "espaces verts alloués", unit: "m2" }
+      - { key: "population", symbol: "P", unit: "habitants" }
+    depends_on: ["green_allocated"]
+    source_ref: "outil"
+    explanation: "Ratio effectivement alloué, à comparer à la norme."
+
+  - id: facilities_actual_ratio
+    label: "Ratio réel d'équipements"
+    expression: "équipements_alloués / P"
+    result:
+      key: "facilities_actual_m2_per_inhabitant"
+      unit: "m2/habitant"
+      decimals: 1
+    inputs:
+      - { key: "facilities_allocated_m2", symbol: "équipements alloués", unit: "m2" }
+      - { key: "population", symbol: "P", unit: "habitants" }
+    depends_on: ["facilities_allocated"]
+    source_ref: "outil"
+    explanation: "Ratio effectivement alloué, à comparer à la norme."
+
+coherence:
+  finding_fields:
+    - code
+    - severity
+    - title
+    - message
+    - values
+    - formula_refs
+    - input_refs
+    - rule_ref
+    - remediation
+
+  rules:
+    - id: "cos_lt_ces"
+      engine_key: "check_cos_ge_ces"
+      label: "Cohérence COS / CES"
+      enabled: true
+      severity: "error"
+      params: {}
+      message: "COS ({cos}) est inférieur à CES ({ces}) : la hauteur moyenne serait inférieure à un niveau."
+      remediation: "Augmenter COS ou réduire CES pour retrouver un nombre de niveaux ≥ 1."
+
+    - id: "surface_over_allocation"
+      engine_key: "check_surface_balance"
+      label: "Bilan des surfaces"
+      enabled: true
+      severity: "error"
+      params:
+        tolerance_m2: 1.0
+        tolerance_pct: 0.5
+      message: "Le total affecté ({allocated_total_m2} m²) dépasse la surface du site ({site_area_m2} m²) de {balance_over_m2} m²."
+      remediation: "Réduire une allocation (emprise, espaces verts, équipements ou voirie) ou augmenter la surface du site."
+
+    - id: "surface_remainder"
+      engine_key: "check_surface_remainder"
+      label: "Surface non affectée"
+      enabled: true
+      severity: "info"
+      params:
+        ignore_below_m2: 1.0
+      message: "{balance_remainder_m2} m² ({balance_remainder_pct} %) du site ne sont pas affectés."
+      remediation: "Affecter le reste ou documenter le choix de le laisser libre."
+
+    - id: "avg_dwelling_area_min"
+      engine_key: "check_avg_dwelling_area"
+      label: "Surface moyenne par logement"
+      enabled: true
+      severity: "warning"
+      params:
+        min_m2: 45.0
+      message: "La surface moyenne par logement ({avg_dwelling_area_m2} m²) est inférieure au seuil de viabilité ({min_m2} m²)."
+      remediation: "Augmenter COS, réduire la population ou ajuster TOL."
+
+    - id: "green_shortfall"
+      engine_key: "check_green_norm"
+      label: "Ratio d'espaces verts"
+      enabled: true
+      severity: "warning"
+      params:
+        tolerance_pct: 0.0
+      message: "Les espaces verts alloués ({green_allocated_m2} m²) sont inférieurs à l'objectif ({green_required_m2} m²)."
+      remediation: "Augmenter l'allocation d'espaces verts ou revoir la population."
+
+    - id: "facilities_shortfall"
+      engine_key: "check_facilities_norm"
+      label: "Ratio d'équipements"
+      enabled: true
+      severity: "warning"
+      params:
+        tolerance_pct: 0.0
+      message: "Les équipements alloués ({facilities_allocated_m2} m²) sont inférieurs à l'objectif ({facilities_required_m2} m²)."
+      remediation: "Augmenter l'allocation d'équipements ou revoir la population."
+
+    - id: "non_integer_dwellings"
+      engine_key: "check_integer_dwellings"
+      label: "Nombre de logements non entier"
+      enabled: true
+      severity: "info"
+      params:
+        tolerance: 0.000001
+      message: "P / TOL = {dwellings_exact}; le programme arrondit à {dwellings_planned} logements."
+      remediation: "Ajuster la population ou TOL si un nombre exact est attendu."
+
+    - id: "roads_missing"
+      engine_key: "check_roads_present"
+      label: "Voirie non renseignée"
+      enabled: true
+      severity: "error"
+      params: {}
+      message: "La voirie doit être saisie, estimée par ratio ou calculée sur trame."
+      remediation: "Renseigner la surface de voirie ou choisir un mode d'estimation."
+
+    - id: "ces_non_positive"
+      engine_key: "check_ces_positive"
+      label: "CES exploitable"
+      enabled: true
+      severity: "error"
+      params: {}
+      message: "CES doit être strictement supérieur à 0 pour calculer le nombre moyen de niveaux."
+      remediation: "Saisir un CES positif."
+
+    - id: "facility_ventilation_total"
+      engine_key: "check_facility_ventilation"
+      label: "Ventilation des équipements"
+      enabled: true
+      severity: "error"
+      params:
+        total_required_pct: 100.0
+        tolerance_pct: 0.01
+      message: "La ventilation des équipements totalise {total_pct} % au lieu de 100 %."
+      remediation: "Ajuster les parts des sous-catégories."
+
+ai:
+  grounding:
+    allowed_sources:
+      - "inputs"
+      - "results"
+      - "balance"
+      - "findings"
+      - "norms"
+      - "profile.source"
+    forbidden:
+      - "Inventer ou modifier un chiffre."
+      - "Inventer une norme, un seuil ou une citation."
+      - "Attribuer une page à l'ouvrage sans référence vérifiée."
+      - "Recalculer une valeur déjà fournie par le moteur."
+      - "Présenter une recommandation sans finding_id."
+    numeric_policy:
+      prefer_placeholders: true
+      verify_all_numeric_tokens: true
+      fallback_on_unverified: true
+      allow_years: [1983]
+  templates:
+    explanation: "explanation_fr.jinja2"
+    synthesis: "synthesis_fr.jinja2"
+  limits:
+    max_recommendations: 5
+    max_words: 700

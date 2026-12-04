@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: calculatrice-urbaniste
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: CALC_DB_PATH
+        value: /data/calculatrice.sqlite3
+      - key: CALC_HOST
+        value: 0.0.0.0
+      - key: CALC_PORT
+        value: 8000
+      - key: CALC_ADMIN_TOKEN
+        generateValue: true
+      - key: CALC_APP_BASE_URL
+        sync: false

@@ -1,0 +1,108 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply antialiased;
+  }
+
+  body {
+    @apply bg-paper-100 text-ink-900 font-sans;
+    background-image: radial-gradient(
+        circle at 15% 10%,
+        rgba(176, 123, 44, 0.06),
+        transparent 28%
+      ),
+      radial-gradient(circle at 85% 0%, rgba(79, 122, 99, 0.08), transparent 30%);
+    background-attachment: fixed;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-ink-500 ring-offset-2 ring-offset-paper-100;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-paper-300/80 bg-white/85 shadow-card backdrop-blur-sm;
+  }
+
+  .section-title {
+    @apply flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-500;
+  }
+
+  .field-label {
+    @apply mb-1 block text-xs font-medium text-ink-700;
+  }
+
+  .field-hint {
+    @apply mt-1 block text-[11px] leading-snug text-ink-400;
+  }
+
+  .field {
+    @apply w-full rounded-lg border border-paper-300 bg-white px-3 py-2 text-sm text-ink-900 shadow-sm transition placeholder:text-ink-300 hover:border-ink-300 focus:border-ink-500 focus:outline-none focus:ring-1 focus:ring-ink-500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .field-unit {
+    @apply pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-medium text-ink-400;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn border-ink-800 bg-ink-800 text-paper-50 hover:border-ink-950 hover:bg-ink-950;
+  }
+
+  .btn-secondary {
+    @apply btn border-paper-300 bg-white text-ink-700 hover:border-ink-300 hover:bg-paper-50;
+  }
+
+  .btn-ghost {
+    @apply btn border-transparent bg-transparent text-ink-600 hover:bg-ink-50 hover:text-ink-900;
+  }
+
+  .btn-danger {
+    @apply btn border-red-200 bg-red-50 text-red-700 hover:bg-red-100;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+  }
+
+  .divider {
+    @apply h-px w-full bg-paper-300/80;
+  }
+
+  .nav-link {
+    @apply rounded-md px-2.5 py-1 text-xs font-medium text-ink-500 transition hover:bg-ink-50 hover:text-ink-900;
+  }
+
+  .nav-link-active {
+    @apply bg-ink-800 text-paper-50 hover:bg-ink-950 hover:text-paper-50;
+  }
+}

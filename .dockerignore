@@ -1,0 +1,16 @@
+.git
+.github
+.mypy_cache
+.pytest_cache
+.ruff_cache
+.venv
+venv
+__pycache__
+*.pyc
+.env
+storage
+web/node_modules
+web/dist
+docs
+*.sqlite3
+calculatrice_urbaniste.egg-info
