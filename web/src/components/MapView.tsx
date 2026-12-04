@@ -53,6 +53,7 @@ interface Props {
   initialLocation?: MapLocation | null;
   onSaveLocation?: (location: MapLocation, scenarioId: string) => Promise<void>;
   scenarios?: ScenarioOption[];
+  onOpenPlan?: (scenarioId: string) => void;
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -238,7 +239,7 @@ function downloadSvg(svg: string, name: string) {
   URL.revokeObjectURL(url);
 }
 
-export default function MapView({ onBack, scenarioId, scenarioName, initialLocation, onSaveLocation, scenarios = [] }: Props) {
+export default function MapView({ onBack, scenarioId, scenarioName, initialLocation, onSaveLocation, scenarios = [], onOpenPlan }: Props) {
   const [pickedScenarioId, setPickedScenarioId] = useState<string>(scenarioId ?? "");
 
   useEffect(() => {
@@ -515,6 +516,11 @@ export default function MapView({ onBack, scenarioId, scenarioName, initialLocat
               >
                 Télécharger SVG
               </button>
+              {activeScenarioId && onOpenPlan ? (
+                <button type="button" className="btn-secondary text-xs" onClick={() => onOpenPlan(activeScenarioId)}>
+                  Ouvrir le plan CAO (DXF)
+                </button>
+              ) : null}
             </div>
           </div>
           {planError ? <p className="mt-2 text-[11px] text-red-700">{planError}</p> : null}

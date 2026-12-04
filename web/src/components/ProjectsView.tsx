@@ -7,6 +7,7 @@ interface ProjectsViewProps {
   onDelete: (id: string) => void;
   onNew: () => void;
   onOpenMap: (id: string) => void;
+  onOpenPlan?: (id: string) => void;
 }
 
 function formatDateTime(value: string): string {
@@ -24,6 +25,7 @@ export default function ProjectsView({
   onDelete,
   onNew,
   onOpenMap,
+  onOpenPlan,
 }: ProjectsViewProps) {
   return (
     <div className="space-y-4">
@@ -72,6 +74,16 @@ export default function ProjectsView({
                   >
                     Carte
                   </button>
+                  {onOpenPlan ? (
+                    <button
+                      type="button"
+                      className="btn-secondary text-xs"
+                      onClick={() => onOpenPlan(scenario.id)}
+                      disabled={busy}
+                    >
+                      Plan 2D/CAO
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="btn-ghost text-xs text-red-700 hover:bg-red-50"

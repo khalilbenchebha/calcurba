@@ -39,6 +39,7 @@ import ResetPasswordView from "./components/ResetPasswordView";
 import AuthScreen from "./components/AuthScreen";
 import CalculatorsView from "./components/CalculatorsView";
 import MapView from "./components/MapView";
+import PlanView from "./components/PlanView";
 
 const DEFAULT_INPUTS: Inputs = {
   population: 1000,
@@ -115,6 +116,7 @@ export default function App() {
   sectionRef.current = section;
   const [activeCalculator, setActiveCalculator] = useState<string | null>(null);
   const [mapScenarioId, setMapScenarioId] = useState<string | null>(null);
+  const [planScenarioId, setPlanScenarioId] = useState<string | null>(null);
   const [user, setUser] = useState<UserResponse | null>(null);
   const [token, setToken] = useState<string | null>(() => getAuthToken());
   const [anonymous, setAnonymous] = useState(false);
@@ -791,6 +793,7 @@ export default function App() {
         scenarioName={mapScenario?.name ?? null}
         initialLocation={mapScenario?.location ?? null}
         scenarios={scenarios.map((s) => ({ id: s.id, name: s.name, location: s.location ?? null }))}
+        onOpenPlan={(id) => { setPlanScenarioId(id); setSection("plan"); }}
         onSaveLocation={async (location, scenarioId) => {
           setBusy(true);
           try {
@@ -810,6 +813,19 @@ export default function App() {
     );
   }
 
+  if (section === "plan") {
+    const planScenario = planScenarioId ? scenarios.find((s) => s.id === planScenarioId) ?? null : null;
+    return (
+      <PlanView
+        onBack={() => setSection(planScenarioId ? "projects" : "dashboard")}
+        scenarioId={planScenario?.id ?? null}
+        scenarioName={planScenario?.name ?? null}
+        initialLocation={planScenario?.location ?? null}
+        scenarios={scenarios.map((s) => ({ id: s.id, name: s.name, location: s.location ?? null }))}
+      />
+    );
+  }
+
   if (section === "projects") {
     return (
       <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
@@ -820,6 +836,7 @@ export default function App() {
           onDelete={handleDelete}
           onNew={handleNew}
           onOpenMap={(id) => { setMapScenarioId(id); setSection("map"); }}
+        onOpenPlan={(id) => { setPlanScenarioId(id); setSection("plan"); }}
         />
       </div>
     );
