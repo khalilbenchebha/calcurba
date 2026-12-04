@@ -109,6 +109,7 @@ def _ensure_columns(connection: Any, table: str, columns: dict[str, str]) -> Non
         rows = connection.execute(f"PRAGMA table_info({table})").fetchall()
         existing = {str(row["name"]) for row in rows}
     except Exception:
+        connection.rollback()
         rows = connection.execute(
             "SELECT column_name FROM information_schema.columns WHERE table_name = ?",
             (table,),
@@ -116,7 +117,10 @@ def _ensure_columns(connection: Any, table: str, columns: dict[str, str]) -> Non
         existing = {str(row["column_name"]) for row in rows}
     for name, definition in columns.items():
         if name not in existing:
-            connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+            try:
+                connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+            except Exception:
+                connection.rollback()
 
 
 class AuthStore:

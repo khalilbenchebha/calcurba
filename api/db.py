@@ -64,7 +64,7 @@ class ScenarioStore:
             try:
                 connection.execute("ALTER TABLE scenarios ADD COLUMN location_json TEXT")
             except Exception:
-                pass
+                connection.rollback()
 
     def _connect(self) -> Any:
         return connect(self.database)

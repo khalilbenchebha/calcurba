@@ -48,8 +48,11 @@ class _PgConnWrapper:
         return _PgCursorWrapper(self._conn.execute(self._convert(sql), params))
 
     def executescript(self, sql: str) -> None:
-        # psycopg3 can execute multi-statement strings; run as-is.
-        self._conn.execute(sql)
+        # psycopg3 does not support multi-statement execute; split simply.
+        for statement in sql.split(";"):
+            stmt = statement.strip()
+            if stmt:
+                self._conn.execute(stmt)
 
     def commit(self) -> None:
         self._conn.commit()

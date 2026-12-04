@@ -24,6 +24,7 @@ REFERENCE_INPUTS = {
 @pytest.fixture
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("CALC_DB_PATH", str(tmp_path / "test.sqlite3"))
+    monkeypatch.setenv("DATABASE_URL", "")
     # Keep tests isolated from a developer's local .env (which setdefault
     # would otherwise load into the process).
     for key in (
