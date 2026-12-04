@@ -41,6 +41,7 @@ function fmt(n: number): string { return n.toLocaleString("fr-FR", { maximumFrac
 function esc(s: string): string { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
 type Rect = { x:number;y:number;w:number;h:number;label:string;kind:"building"|"green"|"equipment"|"road"|"courtyard"|"parking";area:number };
+type Room = { x:number;y:number;w:number;h:number;label:string;kind:"unit"|"core"|"corridor"; };
 function clamp(v:number,min:number,max:number){return Math.max(min,Math.min(max,v));}
 
 function layoutPlan(siteAreaM2:number, categories:BalanceCategory[], remainderM2:number, minX:number,minY:number,bw:number,bh:number) {
@@ -97,8 +98,43 @@ function layoutPlan(siteAreaM2:number, categories:BalanceCategory[], remainderM2
   return {road,equipRect,greenRect,buildings,pockets,centralGreen,otherRect,margin,ix,iy,iw,ih};
 }
 
-function buildSvg(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCategory[], remainderM2: number, name: string, dwellings?: number) {
-  const width=1200, height=820, pad=55;
+
+function layoutFloorPlan(dwellings:number|undefined, avgLevels:number|undefined, _floorAreaM2:number|undefined, builtFootprint:number) {
+  const levels = Math.max(1, Math.round(avgLevels || 1));
+  const totalDwellings = Math.max(1, Math.round(dwellings || 4));
+  const perFloor = Math.max(1, Math.ceil(totalDwellings / levels));
+  const plateW = Math.max(18, Math.sqrt(Math.max(builtFootprint, 120)) * 1.6);
+  const plateH = Math.max(10, Math.max(builtFootprint, 120) / plateW);
+  const coreW = Math.min(4.5, plateW * 0.18);
+  const corridorH = Math.min(2.2, plateH * 0.22);
+  const rooms: Room[] = [];
+  // central core/stairs
+  rooms.push({x: plateW/2 - coreW/2, y: plateH/2 - corridorH/2, w: coreW, h: corridorH, label: "Noyau / Esc.", kind:"core"});
+  // corridor strip
+  rooms.push({x:0, y: plateH/2 - corridorH/2, w: plateW/2 - coreW/2, h: corridorH, label:"Circulation", kind:"corridor"});
+  rooms.push({x:plateW/2 + coreW/2, y: plateH/2 - corridorH/2, w: plateW/2 - coreW/2, h: corridorH, label:"Circulation", kind:"corridor"});
+  // units top and bottom bands
+  const bands = [
+    {y:0, h: plateH/2 - corridorH/2, side:"top"},
+    {y:plateH/2 + corridorH/2, h: plateH/2 - corridorH/2, side:"bottom"},
+  ];
+  let placed = 0;
+  for (const band of bands) {
+    const remaining = perFloor - placed;
+    if (remaining <= 0) break;
+    // split this band into units
+    const count = Math.max(1, Math.ceil(remaining / (band.side === "top" ? 2 : 1)));
+    const unitW = plateW / count;
+    for (let i=0;i<count && placed < perFloor;i++) {
+      rooms.push({x:i*unitW, y:band.y, w:unitW, h:band.h, label:`Log. ${placed+1}`, kind:"unit"});
+      placed++;
+    }
+  }
+  return { plateW, plateH, rooms, perFloor, levels, totalDwellings };
+}
+
+function buildSvg(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCategory[], remainderM2: number, name: string, dwellings?: number, avgLevels?: number, floorAreaM2?: number) {
+  const width=1200, siteH=820, floorH=420, height=siteH + floorH, pad=55;
   let pts = projectLocal(polygon);
   if (pts.length < 3) {
     const side=Math.sqrt(Math.max(siteAreaM2,1));
@@ -108,9 +144,9 @@ function buildSvg(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCa
   const xs=pts.map(p=>p.x), ys=pts.map(p=>p.y);
   const minX=Math.min(...xs), maxX=Math.max(...xs), minY=Math.min(...ys), maxY=Math.max(...ys);
   const bw=Math.max(maxX-minX,1), bh=Math.max(maxY-minY,1);
-  const scale=Math.min((width-pad*2)/bw,(height-pad*2-50)/bh);
+  const scale=Math.min((width-pad*2)/bw,(siteH-pad*2-50)/bh);
   const ox=pad + (width-pad*2-bw*scale)/2;
-  const oy=pad + (height-pad*2-50-bh*scale)/2;
+  const oy=pad + (siteH-pad*2-50-bh*scale)/2;
   const sx=(x:number)=>ox+(x-minX)*scale;
   const sy=(y:number)=>oy+(y-minY)*scale;
   const polyPoints = pts.map(p=>`${sx(p.x).toFixed(2)},${sy(p.y).toFixed(2)}`).join(" ");
@@ -148,7 +184,7 @@ function buildSvg(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCa
   const targetM = Math.pow(10, Math.floor(Math.log10(Math.max(1,60*metersPerPx))));
   const barM = targetM * (60*metersPerPx/targetM > 2 ? 2 : 1);
   const barPx = barM/metersPerPx;
-  const scaleBar = `<g><line x1="${pad}" y1="${height-48}" x2="${(pad+barPx).toFixed(1)}" y2="${height-48}" stroke="#333" stroke-width="2"/><line x1="${pad}" y1="${height-53}" x2="${pad}" y2="${height-43}" stroke="#333" stroke-width="1.5"/><line x1="${(pad+barPx).toFixed(1)}" y1="${height-53}" x2="${(pad+barPx).toFixed(1)}" y2="${height-43}" stroke="#333" stroke-width="1.5"/><text x="${(pad+barPx/2).toFixed(1)}" y="${height-56}" text-anchor="middle" font-size="9" font-family="Arial,sans-serif" fill="#333">${fmt(barM)} m</text></g>`;
+  const scaleBar = `<g><line x1="${pad}" y1="${siteH-48}" x2="${(pad+barPx).toFixed(1)}" y2="${siteH-48}" stroke="#333" stroke-width="2"/><line x1="${pad}" y1="${siteH-53}" x2="${pad}" y2="${siteH-43}" stroke="#333" stroke-width="1.5"/><line x1="${(pad+barPx).toFixed(1)}" y1="${siteH-53}" x2="${(pad+barPx).toFixed(1)}" y2="${siteH-43}" stroke="#333" stroke-width="1.5"/><text x="${(pad+barPx/2).toFixed(1)}" y="${siteH-56}" text-anchor="middle" font-size="9" font-family="Arial,sans-serif" fill="#333">${fmt(barM)} m</text></g>`;
   const legendItems = [
     {c:COLORS.building,l:"Bâtiments / emprise"},
     {c:COLORS.green,l:"Espaces verts"},
@@ -156,9 +192,40 @@ function buildSvg(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCa
     {c:COLORS.road,l:"Voirie / accès"},
     {c:"#eadfce",l:"Autres / stationnement"},
   ];
-  const legend = legendItems.map((it,i)=>`<rect x="${pad + i*160}" y="${height-24}" width="12" height="12" fill="${it.c}" stroke="#777"/><text x="${pad + i*160 + 16}" y="${height-14}" font-size="10" font-family="Arial,sans-serif" fill="#333">${esc(it.l)}</text>`).join("");
+  const legend = legendItems.map((it,i)=>`<rect x="${pad + i*160}" y="${siteH-24}" width="12" height="12" fill="${it.c}" stroke="#777"/><text x="${pad + i*160 + 16}" y="${siteH-14}" font-size="10" font-family="Arial,sans-serif" fill="#333">${esc(it.l)}</text>`).join("");
   const title = `Plan de masse 2D — ${name || "Projet"}`;
   const subtitle = `Espace de programmation uniquement (parcelle). ${dwellings ? `Logements: ${fmt(dwellings)}. ` : ""}Surface site: ${fmt(siteAreaM2)} m². Schéma indicatif.`;
+
+  // Typical floor plan
+  const built = categories.find(c=>c.id==="built_footprint")?.area_m2 ?? 0;
+  const fp = layoutFloorPlan(dwellings, avgLevels, floorAreaM2, built);
+  const fpTop = siteH + 30;
+  const fpScale = Math.min((width-pad*2-120)/Math.max(fp.plateW,1), (floorH-100)/Math.max(fp.plateH,1));
+  const fpx = pad + 40;
+  const fpy = fpTop + 60;
+  const fsx = (x:number)=>fpx + x*fpScale;
+  const fsy = (y:number)=>fpy + y*fpScale;
+  const floorRooms = fp.rooms.map((r)=>{
+    const x=fsx(r.x), y=fsy(r.y), w=r.w*fpScale, h=r.h*fpScale;
+    const fill = r.kind === "core" ? "#e8dccf" : r.kind === "corridor" ? "#f3efe8" : "#fdfbf7";
+    const stroke = r.kind === "core" ? "#8a6a55" : "#8a8a7a";
+    return `<g>
+      <rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>
+      <text x="${(x+w/2).toFixed(1)}" y="${(y+h/2+4).toFixed(1)}" text-anchor="middle" font-size="9" font-family="Arial,sans-serif" fill="#333">${esc(r.label)}</text>
+    </g>`;
+  }).join("\n");
+  const floorOutline = `<rect x="${fsx(0).toFixed(2)}" y="${fsy(0).toFixed(2)}" width="${(fp.plateW*fpScale).toFixed(2)}" height="${(fp.plateH*fpScale).toFixed(2)}" fill="none" stroke="#333" stroke-width="1.8"/>`;
+  // dimensions
+  const dimY = fsy(fp.plateH) + 18;
+  const dim = `<g>
+    <line x1="${fsx(0).toFixed(1)}" y1="${dimY}" x2="${fsx(fp.plateW).toFixed(1)}" y2="${dimY}" stroke="#555" stroke-width="0.8"/>
+    <line x1="${fsx(0).toFixed(1)}" y1="${dimY-4}" x2="${fsx(0).toFixed(1)}" y2="${dimY+4}" stroke="#555" stroke-width="0.8"/>
+    <line x1="${fsx(fp.plateW).toFixed(1)}" y1="${dimY-4}" x2="${fsx(fp.plateW).toFixed(1)}" y2="${dimY+4}" stroke="#555" stroke-width="0.8"/>
+    <text x="${fsx(fp.plateW/2).toFixed(1)}" y="${dimY+14}" text-anchor="middle" font-size="9" font-family="Arial,sans-serif" fill="#444">${fmt(fp.plateW)} m</text>
+  </g>`;
+
+  const floorTitle = `<text x="${pad}" y="${fpTop+18}" font-size="15" font-family="Arial,sans-serif" fill="#2f3a2f" font-weight="700">Plan d'étage type (schématique)</text>`;
+  const floorSub = `<text x="${pad}" y="${fpTop+34}" font-size="10" font-family="Arial,sans-serif" fill="#666">Niveau type — ${fp.perFloor} logement(s) / niveau, ${fp.levels} niveau(x) estimé(s), ${fp.totalDwellings} logements au total. Schéma indicatif (non exécution).</text>`;
 
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 ${width} ${height}" style="max-width:${width}px;height:auto;background:#fbf9f4">
@@ -188,8 +255,14 @@ function buildSvg(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCa
   <polygon points="${polyPoints}" fill="none" stroke="${COLORS.parcel}" stroke-width="2.8"/>
   ${scaleBar}
   ${legend}
+  <line x1="${pad}" y1="${siteH+5}" x2="${width-pad}" y2="${siteH+5}" stroke="#d8d2c8" stroke-width="1"/>
+  ${floorTitle}
+  ${floorSub}
+  ${floorRooms}
+  ${floorOutline}
+  ${dim}
 </svg>`;
-  return { svg, pts, plan };
+  return { svg, pts, plan, floor: fp };
 }
 
 function downloadText(content: string, name: string, type: string) {
@@ -200,7 +273,7 @@ function downloadText(content: string, name: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-function buildDxf(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCategory[], remainderM2: number, dwellings?: number): string {
+function buildDxf(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCategory[], remainderM2: number, dwellings?: number, avgLevels?: number, floorAreaM2?: number): string {
   let pts = projectLocal(polygon);
   if (pts.length < 3) {
     const side = Math.sqrt(Math.max(siteAreaM2, 1));
@@ -233,6 +306,19 @@ function buildDxf(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCa
   poly("ESPACES_VERTS", rectPts(plan.centralGreen), true);
   if (plan.otherRect) { poly("AUTRES", rectPts(plan.otherRect), true); text("AUTRES", plan.otherRect.x+plan.otherRect.w*0.05, plan.otherRect.y+plan.otherRect.h*0.5, Math.max(bh*0.016,0.5), plan.otherRect.label); }
   for (const p of plan.pockets) poly("ESPACES_VERTS", rectPts(p), true);
+  // typical floor plan (offset to the right of site)
+  const built = categories.find(c=>c.id==="built_footprint")?.area_m2 ?? 0;
+  const fp = layoutFloorPlan(dwellings, avgLevels, floorAreaM2, built);
+  const ox = maxX + Math.max(bw*0.15, 10);
+  const oy = minY;
+  const r2 = (x:number,y:number,w:number,h:number,layer:string)=>poly(layer,[{x:ox+x,y:oy+y},{x:ox+x+w,y:oy+y},{x:ox+x+w,y:oy+y+h},{x:ox+x,y:oy+y+h}],true);
+  r2(0,0,fp.plateW,fp.plateH,"NIVEAU_TYPE_MURS");
+  for (const room of fp.rooms) {
+    r2(room.x, room.y, room.w, room.h, room.kind==="core"?"NIVEAU_TYPE_NOYAU":"NIVEAU_TYPE_PIECES");
+    text(room.kind==="core"?"NIVEAU_TYPE_NOYAU":"NIVEAU_TYPE_PIECES", ox+room.x+room.w*0.1, oy+room.y+room.h*0.55, Math.max(fp.plateH*0.04,0.3), room.label);
+  }
+  text("NIVEAU_TYPE_MURS", ox, oy - Math.max(fp.plateH*0.06,0.5), Math.max(fp.plateH*0.05,0.4), `PLAN ETAGE TYPE - ${fp.perFloor} log/niveau - ${fp.levels} niveaux`);
+
   pair(0, "ENDSEC"); pair(0, "EOF");
   return lines.join("\n");
 }
@@ -282,7 +368,9 @@ export default function PlanView({ onBack, scenarioId, scenarioName, initialLoca
     const siteArea = detail.result?.balance?.site_area_m2 || detail.inputs?.site_area_m2 || 0;
     if (!(siteArea > 0)) { setErr("Surface du site invalide."); return; }
     const dwellings = detail.result?.results?.["dwellings_planned"]?.value;
-    const { svg } = buildSvg(polygon, siteArea, detail.result.balance.categories ?? [], detail.result.balance.remainder_m2 ?? 0, activeScenarioName, typeof dwellings === "number" ? dwellings : undefined);
+    const avgLevels = detail.result?.results?.["avg_levels"]?.value;
+    const floorAreaM2 = detail.result?.results?.["floor_area_m2"]?.value;
+    const { svg } = buildSvg(polygon, siteArea, detail.result.balance.categories ?? [], detail.result.balance.remainder_m2 ?? 0, activeScenarioName, typeof dwellings === "number" ? dwellings : undefined, typeof avgLevels === "number" ? avgLevels : undefined, typeof floorAreaM2 === "number" ? floorAreaM2 : undefined);
     setSvgOut(svg);
   };
 
@@ -290,7 +378,9 @@ export default function PlanView({ onBack, scenarioId, scenarioName, initialLoca
     if (!detail) return;
     const siteArea = detail.result?.balance?.site_area_m2 || detail.inputs?.site_area_m2 || 0;
     const dwellings = detail.result?.results?.["dwellings_planned"]?.value;
-    const dxf = buildDxf(polygon, siteArea, detail.result.balance.categories ?? [], detail.result.balance.remainder_m2 ?? 0, typeof dwellings === "number" ? dwellings : undefined);
+    const avgLevels = detail.result?.results?.["avg_levels"]?.value;
+    const floorAreaM2 = detail.result?.results?.["floor_area_m2"]?.value;
+    const dxf = buildDxf(polygon, siteArea, detail.result.balance.categories ?? [], detail.result.balance.remainder_m2 ?? 0, typeof dwellings === "number" ? dwellings : undefined, typeof avgLevels === "number" ? avgLevels : undefined, typeof floorAreaM2 === "number" ? floorAreaM2 : undefined);
     downloadText(dxf, `${(activeScenarioName || "plan").replace(/[^a-zA-Z0-9-_]+/g,"_")}.dxf`, "application/dxf");
   };
 
