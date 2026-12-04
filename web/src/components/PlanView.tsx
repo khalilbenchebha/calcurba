@@ -237,30 +237,28 @@ function buildSvg(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCa
     </pattern>
   </defs>
   <rect width="100%" height="100%" fill="#fbf9f4"/>
-  <text x="${pad}" y="26" font-size="18" font-family="Arial,sans-serif" fill="#2f3a2f" font-weight="700">${esc(title)}</text>
-  <text x="${pad}" y="42" font-size="10" font-family="Arial,sans-serif" fill="#666">${esc(subtitle)}</text>
-  ${north}
-  <g clip-path="url(#parcel)">
-    ${greenBase}
-    ${greenSvg}
-    ${centralGreenSvg}
-    ${pocketsSvg}
-    ${otherSvg}
-    ${equipSvg}
-    ${roadSvg}
-    ${roadLine}
-    ${buildingsSvg}
-    <rect x="${sx(minX).toFixed(2)}" y="${sy(minY).toFixed(2)}" width="${(sx(maxX)-sx(minX)).toFixed(2)}" height="${(sy(maxY)-sy(minY)).toFixed(2)}" fill="url(#trees)" fill-opacity="0.25" pointer-events="none"/>
+  <g id="TEXTE">
+    <text x="${pad}" y="26" font-size="18" font-family="Arial,sans-serif" fill="#2f3a2f" font-weight="700">${esc(title)}</text>
+    <text x="${pad}" y="42" font-size="10" font-family="Arial,sans-serif" fill="#666">${esc(subtitle)}</text>
   </g>
-  <polygon points="${polyPoints}" fill="none" stroke="${COLORS.parcel}" stroke-width="2.8"/>
-  ${scaleBar}
+  <g id="COTATIONS">${north}${scaleBar}</g>
+  <g id="PARCELLE" clip-path="url(#parcel)">
+    <g id="ESPACES_VERTS">${greenBase}${greenSvg}${centralGreenSvg}${pocketsSvg}<rect x="${sx(minX).toFixed(2)}" y="${sy(minY).toFixed(2)}" width="${(sx(maxX)-sx(minX)).toFixed(2)}" height="${(sy(maxY)-sy(minY)).toFixed(2)}" fill="url(#trees)" fill-opacity="0.25" pointer-events="none"/></g>
+    <g id="AUTRES">${otherSvg}</g>
+    <g id="EQUIPEMENTS">${equipSvg}</g>
+    <g id="VOIRIE">${roadSvg}${roadLine}</g>
+    <g id="BATIMENT">${buildingsSvg}</g>
+  </g>
+  <g id="PARCELLE_CONTOUR"><polygon points="${polyPoints}" fill="none" stroke="${COLORS.parcel}" stroke-width="2.8"/></g>
   ${legend}
   <line x1="${pad}" y1="${siteH+5}" x2="${width-pad}" y2="${siteH+5}" stroke="#d8d2c8" stroke-width="1"/>
-  ${floorTitle}
-  ${floorSub}
-  ${floorRooms}
-  ${floorOutline}
-  ${dim}
+  <g id="NIVEAU_TYPE">
+    ${floorTitle}
+    ${floorSub}
+    <g id="NIVEAU_TYPE_PIECES">${floorRooms}</g>
+    <g id="NIVEAU_TYPE_MURS">${floorOutline}</g>
+    <g id="COTATIONS_NIVEAU">${dim}</g>
+  </g>
 </svg>`;
   return { svg, pts, plan, floor: fp };
 }
