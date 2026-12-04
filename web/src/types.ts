@@ -47,6 +47,39 @@ export interface AllocationsInput {
   other: OtherAllocationInput;
 }
 
+export interface ParkingInput {
+  enabled: boolean;
+  spaces_per_dwelling: number;
+  spaces_per_100m2_floor: number;
+  moto_ratio: number;
+  pmr_ratio: number;
+  bike_spaces_per_dwelling: number;
+  area_m2_per_car_space: number;
+  area_m2_per_moto_space: number;
+  area_m2_per_bike_space: number;
+}
+
+export interface VrdInput {
+  enabled: boolean;
+  road_linear_m: number;
+  road_width_m: number;
+  sidewalks_m2: number;
+  networks_linear_m: number;
+  road_cost_per_m2: number;
+  networks_cost_per_ml: number;
+}
+
+export interface PhaseInput {
+  name: string;
+  share_pct: number;
+  duration_months: number;
+}
+
+export interface PhasingInput {
+  enabled: boolean;
+  phases: PhaseInput[];
+}
+
 export interface Inputs {
   population: number;
   tol: number;
@@ -56,6 +89,9 @@ export interface Inputs {
   green_m2_per_inhabitant: number | null;
   facilities_m2_per_inhabitant: number | null;
   allocations: AllocationsInput;
+  parking?: ParkingInput | null;
+  vrd?: VrdInput | null;
+  phasing?: PhasingInput | null;
 }
 
 export interface MetricValue {
@@ -113,6 +149,44 @@ export interface AppliedNorms {
   avg_dwelling_area_min_m2: number;
 }
 
+export interface ParkingResult {
+  enabled: boolean;
+  car_spaces: number;
+  moto_spaces: number;
+  pmr_spaces: number;
+  bike_spaces: number;
+  car_area_m2: number;
+  moto_area_m2: number;
+  bike_area_m2: number;
+  total_area_m2: number;
+}
+
+export interface VrdResult {
+  enabled: boolean;
+  road_surface_m2: number;
+  sidewalks_m2: number;
+  networks_linear_m: number;
+  road_cost: number;
+  networks_cost: number;
+  total_cost: number;
+}
+
+export interface PhaseResult {
+  name: string;
+  share_pct: number;
+  duration_months: number;
+  dwellings: number;
+  floor_area_m2: number;
+  green_m2: number;
+  facilities_m2: number;
+}
+
+export interface PhasingResult {
+  enabled: boolean;
+  phases: PhaseResult[];
+  total_share_pct: number;
+}
+
 export interface CalculationResult {
   rules: RulesRef;
   inputs: Inputs;
@@ -121,6 +195,9 @@ export interface CalculationResult {
   balance: Balance;
   findings: Finding[];
   formula_traces: FormulaTrace[];
+  parking?: ParkingResult;
+  vrd?: VrdResult;
+  phasing?: PhasingResult;
 }
 
 export interface AISection {

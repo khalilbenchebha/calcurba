@@ -335,6 +335,39 @@ class AllocationsInput(StrictModel):
     other: OtherAllocationInput = Field(default_factory=OtherAllocationInput)
 
 
+class ParkingInput(StrictModel):
+    enabled: bool = False
+    spaces_per_dwelling: float = Field(default=1.0, ge=0)
+    spaces_per_100m2_floor: float = Field(default=0.0, ge=0)
+    moto_ratio: float = Field(default=0.1, ge=0)
+    pmr_ratio: float = Field(default=0.05, ge=0, le=1)
+    bike_spaces_per_dwelling: float = Field(default=0.5, ge=0)
+    area_m2_per_car_space: float = Field(default=25.0, gt=0)
+    area_m2_per_moto_space: float = Field(default=3.0, gt=0)
+    area_m2_per_bike_space: float = Field(default=1.5, gt=0)
+
+
+class VrdInput(StrictModel):
+    enabled: bool = False
+    road_linear_m: float = Field(default=0.0, ge=0)
+    road_width_m: float = Field(default=7.0, gt=0)
+    sidewalks_m2: float = Field(default=0.0, ge=0)
+    networks_linear_m: float = Field(default=0.0, ge=0)
+    road_cost_per_m2: float = Field(default=0.0, ge=0)
+    networks_cost_per_ml: float = Field(default=0.0, ge=0)
+
+
+class PhaseInput(StrictModel):
+    name: str = Field(min_length=1)
+    share_pct: float = Field(gt=0, le=100)
+    duration_months: int = Field(default=12, ge=1)
+
+
+class PhasingInput(StrictModel):
+    enabled: bool = False
+    phases: list[PhaseInput] = Field(default_factory=list)
+
+
 class Inputs(StrictModel):
     population: float = Field(gt=0)
     tol: float = Field(gt=0)
@@ -344,6 +377,9 @@ class Inputs(StrictModel):
     green_m2_per_inhabitant: float | None = Field(default=None, ge=0)
     facilities_m2_per_inhabitant: float | None = Field(default=None, ge=0)
     allocations: AllocationsInput | None = None
+    parking: ParkingInput | None = None
+    vrd: VrdInput | None = None
+    phasing: PhasingInput | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -406,6 +442,44 @@ class AppliedNorms(StrictModel):
     avg_dwelling_area_min_m2: float
 
 
+class ParkingResult(StrictModel):
+    enabled: bool = False
+    car_spaces: int = 0
+    moto_spaces: int = 0
+    pmr_spaces: int = 0
+    bike_spaces: int = 0
+    car_area_m2: float = 0.0
+    moto_area_m2: float = 0.0
+    bike_area_m2: float = 0.0
+    total_area_m2: float = 0.0
+
+
+class VrdResult(StrictModel):
+    enabled: bool = False
+    road_surface_m2: float = 0.0
+    sidewalks_m2: float = 0.0
+    networks_linear_m: float = 0.0
+    road_cost: float = 0.0
+    networks_cost: float = 0.0
+    total_cost: float = 0.0
+
+
+class PhaseResult(StrictModel):
+    name: str
+    share_pct: float
+    duration_months: int
+    dwellings: int
+    floor_area_m2: float
+    green_m2: float
+    facilities_m2: float
+
+
+class PhasingResult(StrictModel):
+    enabled: bool = False
+    phases: list[PhaseResult] = Field(default_factory=list)
+    total_share_pct: float = 0.0
+
+
 class CalculationResult(StrictModel):
     rules: RulesRef
     inputs: Inputs
@@ -414,3 +488,6 @@ class CalculationResult(StrictModel):
     balance: Balance
     findings: list[Finding]
     formula_traces: list[FormulaTrace]
+    parking: ParkingResult = Field(default_factory=ParkingResult)
+    vrd: VrdResult = Field(default_factory=VrdResult)
+    phasing: PhasingResult = Field(default_factory=PhasingResult)

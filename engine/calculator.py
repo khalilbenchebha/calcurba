@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from engine import balance as balance_module
 from engine import coherence, formulas
 from engine.errors import InputValidationError
@@ -14,8 +16,12 @@ from engine.models import (
     Inputs,
     MetricValue,
     NumberBound,
+    ParkingResult,
+    PhaseResult,
+    PhasingResult,
     RoadsInput,
     RulesProfile,
+    VrdResult,
 )
 from engine.rules_loader import LoadedRules
 from engine.units import format_fr_number
@@ -358,6 +364,69 @@ def _build_traces(
     return traces
 
 
+def _compute_parking(inputs: Inputs, dwellings_planned: float, floor_area_m2: float) -> ParkingResult:
+    p = inputs.parking
+    if p is None or not p.enabled:
+        return ParkingResult(enabled=False)
+    car_spaces = int(math.ceil(max(0.0, dwellings_planned * p.spaces_per_dwelling + (floor_area_m2 / 100.0) * p.spaces_per_100m2_floor)))
+    moto_spaces = int(math.ceil(car_spaces * p.moto_ratio))
+    pmr_spaces = int(math.ceil(car_spaces * p.pmr_ratio))
+    bike_spaces = int(math.ceil(max(0.0, dwellings_planned * p.bike_spaces_per_dwelling)))
+    car_area = round(car_spaces * p.area_m2_per_car_space, 2)
+    moto_area = round(moto_spaces * p.area_m2_per_moto_space, 2)
+    bike_area = round(bike_spaces * p.area_m2_per_bike_space, 2)
+    total = round(car_area + moto_area + bike_area, 2)
+    return ParkingResult(
+        enabled=True,
+        car_spaces=car_spaces,
+        moto_spaces=moto_spaces,
+        pmr_spaces=pmr_spaces,
+        bike_spaces=bike_spaces,
+        car_area_m2=car_area,
+        moto_area_m2=moto_area,
+        bike_area_m2=bike_area,
+        total_area_m2=total,
+    )
+
+
+def _compute_vrd(inputs: Inputs) -> VrdResult:
+    v = inputs.vrd
+    if v is None or not v.enabled:
+        return VrdResult(enabled=False)
+    road_surface = round(v.road_linear_m * v.road_width_m, 2)
+    road_cost = round((road_surface + v.sidewalks_m2) * v.road_cost_per_m2, 2)
+    networks_cost = round(v.networks_linear_m * v.networks_cost_per_ml, 2)
+    return VrdResult(
+        enabled=True,
+        road_surface_m2=road_surface,
+        sidewalks_m2=round(v.sidewalks_m2, 2),
+        networks_linear_m=round(v.networks_linear_m, 2),
+        road_cost=road_cost,
+        networks_cost=networks_cost,
+        total_cost=round(road_cost + networks_cost, 2),
+    )
+
+
+def _compute_phasing(inputs: Inputs, dwellings_planned: float, floor_area_m2: float, green_m2: float, facilities_m2: float) -> PhasingResult:
+    ph = inputs.phasing
+    if ph is None or not ph.enabled or not ph.phases:
+        return PhasingResult(enabled=False)
+    phases: list[PhaseResult] = []
+    for item in ph.phases:
+        ratio = item.share_pct / 100.0
+        phases.append(PhaseResult(
+            name=item.name,
+            share_pct=item.share_pct,
+            duration_months=item.duration_months,
+            dwellings=int(round(dwellings_planned * ratio)),
+            floor_area_m2=round(floor_area_m2 * ratio, 2),
+            green_m2=round(green_m2 * ratio, 2),
+            facilities_m2=round(facilities_m2 * ratio, 2),
+        ))
+    total_share = round(sum(p.share_pct for p in ph.phases), 2)
+    return PhasingResult(enabled=True, phases=phases, total_share_pct=total_share)
+
+
 def calculate(inputs: Inputs, loaded: LoadedRules) -> CalculationResult:
     """Run the deterministic calculation for validated inputs."""
     profile = loaded.profile
@@ -529,6 +598,10 @@ def calculate(inputs: Inputs, loaded: LoadedRules) -> CalculationResult:
         roads_grid,
     )
 
+    parking = _compute_parking(resolved_inputs, dwellings_planned, sdp)
+    vrd = _compute_vrd(resolved_inputs)
+    phasing = _compute_phasing(resolved_inputs, dwellings_planned, sdp, green_allocated, facilities_allocated)
+
     return CalculationResult(
         rules=loaded.ref,
         inputs=resolved_inputs,
@@ -537,4 +610,7 @@ def calculate(inputs: Inputs, loaded: LoadedRules) -> CalculationResult:
         balance=balance,
         findings=findings,
         formula_traces=traces,
+        parking=parking,
+        vrd=vrd,
+        phasing=phasing,
     )

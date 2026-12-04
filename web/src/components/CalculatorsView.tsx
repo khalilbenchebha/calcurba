@@ -19,7 +19,10 @@ type CalcId =
   | "voiries"
   | "autres"
   | "bilan"
-  | "densite";
+  | "densite"
+  | "parking"
+  | "vrd"
+  | "phasage";
 
 interface CalcResult {
   result: CalculationResult | null;
@@ -43,6 +46,9 @@ function mergeInputs(base: Partial<Inputs>, patch: Partial<Inputs>): Partial<Inp
       roads: { ...(bAlloc.roads ?? {}), ...(pAlloc.roads ?? {}) } as Inputs["allocations"]["roads"],
       other: { ...(bAlloc.other ?? {}), ...(pAlloc.other ?? {}) } as Inputs["allocations"]["other"],
     },
+    parking: { ...(base.parking ?? {}), ...(patch.parking ?? {}) } as Inputs["parking"],
+    vrd: { ...(base.vrd ?? {}), ...(patch.vrd ?? {}) } as Inputs["vrd"],
+    phasing: patch.phasing ?? base.phasing,
   };
 }
 
@@ -79,6 +85,9 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 const ALIASES: Record<string, CalcId> = {
+  parking: "parking",
+  vrd: "vrd",
+  phasage: "phasage",
   programmation: "capacite",
   besoins: "logements",
   espaces: "espaces_verts",
@@ -122,9 +131,12 @@ export default function CalculatorsView({ globalInputs, onApplyToGlobal, onOpenG
       tol: globalInputs.tol,
     },
     densite: { population: globalInputs.population, site_area_m2: globalInputs.site_area_m2, tol: globalInputs.tol },
+    parking: { parking: globalInputs.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 } },
+    vrd: { vrd: globalInputs.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 } },
+    phasage: { phasing: globalInputs.phasing ?? { enabled: true, phases: [{ name: "Phase 1", share_pct: 50, duration_months: 12 }, { name: "Phase 2", share_pct: 50, duration_months: 12 }] } },
   });
   const [results, setResults] = useState<Record<CalcId, CalcResult>>({
-    logements: EMPTY, capacite: EMPTY, espaces_verts: EMPTY, equipements: EMPTY, voiries: EMPTY, autres: EMPTY, bilan: EMPTY, densite: EMPTY,
+    logements: EMPTY, capacite: EMPTY, espaces_verts: EMPTY, equipements: EMPTY, voiries: EMPTY, autres: EMPTY, bilan: EMPTY, densite: EMPTY, parking: EMPTY, vrd: EMPTY, phasage: EMPTY,
   });
 
   const patchLocal = (id: CalcId, patch: Partial<Inputs>) => {
@@ -279,6 +291,79 @@ export default function CalculatorsView({ globalInputs, onApplyToGlobal, onOpenG
         <div className="grid gap-2 sm:grid-cols-2">
           <Metric label="Densité" value={`${formatNumber(r.results.density_hab_per_ha.value, 1)} hab./ha`} />
           <Metric label="Logements/ha" value={`${formatNumber(r.results.dwellings_per_ha.value, 1)} log./ha`} />
+        </div>
+      ),
+    },
+
+    {
+      id: "parking",
+      title: "Stationnement (parking)",
+      desc: "Besoins en places et surfaces de stationnement.",
+      fields: (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Num label="Places VL / logement" value={local.parking.parking?.spaces_per_dwelling ?? 1} step={0.1} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 }), enabled: true, spaces_per_dwelling: v } })} />
+          <Num label="Places VL / 100 m? SDP" value={local.parking.parking?.spaces_per_100m2_floor ?? 0} step={0.1} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 }), enabled: true, spaces_per_100m2_floor: v } })} />
+          <Num label="Ratio 2RM / place VL" value={local.parking.parking?.moto_ratio ?? 0.1} step={0.05} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 }), enabled: true, moto_ratio: v } })} />
+          <Num label="Ratio PMR / place VL" value={local.parking.parking?.pmr_ratio ?? 0.05} step={0.01} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 }), enabled: true, pmr_ratio: v } })} />
+          <Num label="Places v?lo / logement" value={local.parking.parking?.bike_spaces_per_dwelling ?? 0.5} step={0.1} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 }), enabled: true, bike_spaces_per_dwelling: v } })} />
+          <Num label="Surface / place VL" value={local.parking.parking?.area_m2_per_car_space ?? 25} unit="m?" step={1} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 }), enabled: true, area_m2_per_car_space: v } })} />
+        </div>
+      ),
+      metrics: (r) => (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Metric label="Places VL" value={formatNumber(r.parking?.car_spaces ?? 0, 0)} />
+          <Metric label="Places PMR" value={formatNumber(r.parking?.pmr_spaces ?? 0, 0)} />
+          <Metric label="Places 2RM" value={formatNumber(r.parking?.moto_spaces ?? 0, 0)} />
+          <Metric label="Places v?lo" value={formatNumber(r.parking?.bike_spaces ?? 0, 0)} />
+          <Metric label="Surface totale parking" value={`${formatNumber(r.parking?.total_area_m2 ?? 0, 0)} m?`} />
+        </div>
+      ),
+    },
+    {
+      id: "vrd",
+      title: "VRD / Voirie et r?seaux",
+      desc: "Lin?aire, surfaces et co?t indicatif VRD.",
+      fields: (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Num label="Lin?aire voirie" value={local.vrd.vrd?.road_linear_m ?? 0} unit="ml" step={10} onChange={(v) => patchLocal("vrd", { vrd: { ...(local.vrd.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 }), enabled: true, road_linear_m: v } })} />
+          <Num label="Largeur voirie" value={local.vrd.vrd?.road_width_m ?? 7} unit="m" step={0.5} onChange={(v) => patchLocal("vrd", { vrd: { ...(local.vrd.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 }), enabled: true, road_width_m: v } })} />
+          <Num label="Trottoirs / cheminements" value={local.vrd.vrd?.sidewalks_m2 ?? 0} unit="m?" step={10} onChange={(v) => patchLocal("vrd", { vrd: { ...(local.vrd.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 }), enabled: true, sidewalks_m2: v } })} />
+          <Num label="Lin?aire r?seaux" value={local.vrd.vrd?.networks_linear_m ?? 0} unit="ml" step={10} onChange={(v) => patchLocal("vrd", { vrd: { ...(local.vrd.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 }), enabled: true, networks_linear_m: v } })} />
+          <Num label="Co?t voirie" value={local.vrd.vrd?.road_cost_per_m2 ?? 0} unit="?/m?" step={10} onChange={(v) => patchLocal("vrd", { vrd: { ...(local.vrd.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 }), enabled: true, road_cost_per_m2: v } })} />
+          <Num label="Co?t r?seaux" value={local.vrd.vrd?.networks_cost_per_ml ?? 0} unit="?/ml" step={10} onChange={(v) => patchLocal("vrd", { vrd: { ...(local.vrd.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 }), enabled: true, networks_cost_per_ml: v } })} />
+        </div>
+      ),
+      metrics: (r) => (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Metric label="Surface voirie" value={`${formatNumber(r.vrd?.road_surface_m2 ?? 0, 0)} m?`} />
+          <Metric label="Trottoirs" value={`${formatNumber(r.vrd?.sidewalks_m2 ?? 0, 0)} m?`} />
+          <Metric label="Co?t voirie" value={`${formatNumber(r.vrd?.road_cost ?? 0, 0)} ?`} />
+          <Metric label="Co?t r?seaux" value={`${formatNumber(r.vrd?.networks_cost ?? 0, 0)} ?`} />
+          <Metric label="Co?t total VRD" value={`${formatNumber(r.vrd?.total_cost ?? 0, 0)} ?`} />
+        </div>
+      ),
+    },
+    {
+      id: "phasage",
+      title: "Phasage op?rationnel",
+      desc: "R?partition du programme en phases.",
+      fields: (
+        <div className="space-y-2 text-[11px] text-ink-500">
+          <p>Phases par d?faut : 50% / 50% (modifiable ensuite). Calcule la r?partition des logements, SDP, EV et ?quipements.</p>
+        </div>
+      ),
+      metrics: (r) => (
+        <div className="space-y-2">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Metric label="Part totale" value={`${formatNumber(r.phasing?.total_share_pct ?? 0, 0)} %`} />
+            <Metric label="Phases" value={String(r.phasing?.phases?.length ?? 0)} />
+          </div>
+          {(r.phasing?.phases ?? []).map((p) => (
+            <div key={p.name} className="rounded-lg border border-paper-300 bg-white/70 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wide text-ink-400">{p.name} ? {p.share_pct}% / {p.duration_months} mois</p>
+              <p className="num mt-0.5 text-sm font-semibold text-ink-900">{p.dwellings} log. ? {formatNumber(p.floor_area_m2, 0)} m? SDP</p>
+            </div>
+          ))}
         </div>
       ),
     },
