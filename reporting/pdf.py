@@ -79,7 +79,7 @@ def _heading(pdf: _ReportPDF, text: str, level: int = 1) -> None:
     pdf.ln(3)
     pdf.set_text_color(31, 55, 80)
     pdf.set_font(pdf.report_family, "B", 14 if level == 1 else 11)
-    pdf.multi_cell(0, 7, text, new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(0, 7, _safe(text), new_x="LMARGIN", new_y="NEXT")
     pdf.set_draw_color(180, 190, 200)
     pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
     pdf.ln(2)
@@ -88,7 +88,7 @@ def _heading(pdf: _ReportPDF, text: str, level: int = 1) -> None:
 
 def _paragraph(pdf: _ReportPDF, text: str, size: float = 9.5) -> None:
     pdf.set_font(pdf.report_family, "", size)
-    pdf.multi_cell(0, 5, text, new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(0, 5, _safe(text), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(1)
 
 
@@ -135,9 +135,9 @@ def build_pdf(context: ReportContext) -> bytes:
     )
     pdf.set_font(family, "", 11)
     pdf.set_text_color(70, 80, 90)
-    pdf.multi_cell(0, 6, context.title, new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(0, 6, _safe(context.title), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font(family, "", 8.5)
-    pdf.multi_cell(0, 5, context.subtitle, new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(0, 5, _safe(context.subtitle), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
 
     _heading(pdf, "1. Hypothèses de calcul")
