@@ -119,11 +119,12 @@ def _ai_service(rules: LoadedRules, settings: Settings) -> AIService:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = Settings.from_env()
     rules = load_rules(settings.rules_path)
-    store = ScenarioStore(settings.database_path)
+    db = settings.database_url or settings.database_path
+    store = ScenarioStore(db)
     app.state.settings = settings
     app.state.rules = rules
     app.state.store = store
-    app.state.auth_store = AuthStore(settings.database_path)
+    app.state.auth_store = AuthStore(db)
     app.state.ai = _ai_service(rules, settings)
     app.state.login_limiter = SlidingWindowLimiter(
         settings.auth_login_max_failures, settings.auth_login_window_s

@@ -9,12 +9,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
-import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
-from api.sqlite_utils import connect
+from api.sqlite_utils import connect, is_postgres
 
 PBKDF2_ITERATIONS = 100_000
 TOKEN_TTL_DAYS = 30
@@ -104,12 +104,16 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(digest, expected)
 
 
-def _ensure_columns(
-    connection: sqlite3.Connection, table: str, columns: dict[str, str]
-) -> None:
-    existing = {
-        str(row["name"]) for row in connection.execute(f"PRAGMA table_info({table})")
-    }
+def _ensure_columns(connection: Any, table: str, columns: dict[str, str]) -> None:
+    try:
+        rows = connection.execute(f"PRAGMA table_info({table})").fetchall()
+        existing = {str(row["name"]) for row in rows}
+    except Exception:
+        rows = connection.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = ?",
+            (table,),
+        ).fetchall()
+        existing = {str(row["column_name"]) for row in rows}
     for name, definition in columns.items():
         if name not in existing:
             connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
@@ -118,9 +122,10 @@ def _ensure_columns(
 class AuthStore:
     """SQLite persistence for users, plans, payments and tokens."""
 
-    def __init__(self, path: Path) -> None:
-        self.path = path
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+    def __init__(self, database: str | Path) -> None:
+        self.database = database
+        if not (isinstance(database, str) and is_postgres(database)):
+            Path(database).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
             connection.executescript(
                 """
@@ -184,8 +189,8 @@ class AuthStore:
                 },
             )
 
-    def _connect(self) -> sqlite3.Connection:
-        return connect(self.path)
+    def _connect(self) -> Any:
+        return connect(self.database)
 
     # -- Users ---------------------------------------------------------
     def create_user(self, email: str, password: str, plan: str = "free") -> UserRecord:
@@ -496,7 +501,7 @@ class AuthStore:
 
     # -- Row mapping ---------------------------------------------------
     @staticmethod
-    def _row_to_user(row: sqlite3.Row) -> UserRecord:
+    def _row_to_user(row: Any) -> UserRecord:
         return UserRecord(
             id=str(row["id"]),
             email=str(row["email"]),
@@ -514,7 +519,7 @@ class AuthStore:
         )
 
     @staticmethod
-    def _row_to_payment(row: sqlite3.Row) -> PaymentRecord:
+    def _row_to_payment(row: Any) -> PaymentRecord:
         return PaymentRecord(
             id=str(row["id"]),
             user_id=str(row["user_id"]),

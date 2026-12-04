@@ -68,6 +68,7 @@ class Settings:
     smtp_from: str = ""
     smtp_starttls: bool = True
     app_base_url: str = "http://127.0.0.1:8000"
+    database_url: str = ""
 
     @property
     def smtp_configured(self) -> bool:
@@ -108,4 +109,5 @@ class Settings:
             app_base_url=os.getenv(
                 "CALC_APP_BASE_URL", "http://127.0.0.1:8000"
             ).strip().rstrip("/"),
+            database_url=os.getenv("DATABASE_URL", "").strip(),
         )

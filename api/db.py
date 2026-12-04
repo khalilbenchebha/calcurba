@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import json
 import secrets
-import sqlite3
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from api.sqlite_utils import connect
+from api.sqlite_utils import connect, is_postgres
 
 _UNSET = object()
 
@@ -56,21 +55,22 @@ class ScenarioRecord:
 
 
 class ScenarioStore:
-    def __init__(self, path: Path) -> None:
-        self.path = path
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+    def __init__(self, database: str | Path) -> None:
+        self.database = database
+        if not (isinstance(database, str) and is_postgres(database)):
+            Path(database).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
             connection.executescript(SCHEMA)
             try:
                 connection.execute("ALTER TABLE scenarios ADD COLUMN location_json TEXT")
-            except sqlite3.OperationalError:
+            except Exception:
                 pass
 
-    def _connect(self) -> sqlite3.Connection:
-        return connect(self.path)
+    def _connect(self) -> Any:
+        return connect(self.database)
 
     @staticmethod
-    def _row_to_record(row: sqlite3.Row) -> ScenarioRecord:
+    def _row_to_record(row: Any) -> ScenarioRecord:
         return ScenarioRecord(
             id=row["id"],
             workspace_id=row["workspace_id"],
