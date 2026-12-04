@@ -265,6 +265,50 @@ function buildSvg(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCa
   return { svg, pts, plan, floor: fp };
 }
 
+function buildAIPrompt(name:string, locationLabel:string|undefined, siteArea:number, dwellings:number|undefined, avgLevels:number|undefined, floorArea:number|undefined, categories:BalanceCategory[], remainder:number) {
+  const get=(id:string)=>categories.find(c=>c.id===id)?.area_m2 ?? 0;
+  const built=get("built_footprint"), green=get("green_space"), equip=get("facilities"), roads=get("roads"), other=get("other");
+  const levels = avgLevels ? avgLevels.toFixed(1) : "N/A";
+  const d = dwellings ? Math.round(dwellings).toString() : "N/A";
+  const sdp = floorArea ? fmt(floorArea) : "N/A";
+  const loc = locationLabel ? locationLabel : "site du projet";
+  return `Generate a 2D architectural site & floor plan in both AutoCAD (DXF with clean layers/blocks) and clean scalable SVG format for the project "${name}".
+
+Project identity (use these real program values, do not invent other numbers):
+- Project: ${name}
+- Location/context: ${loc}
+- Programming area (parcel/site): ${fmt(siteArea)} m² (use only this parcel boundary, not the whole map)
+- Dwellings (program): ${d}
+- Estimated levels: ${levels}
+- Floor area / SDP: ${sdp} m²
+- Built footprint (emprise bâtie): ${fmt(built)} m²
+- Green spaces: ${fmt(green)} m²
+- Facilities/equipment: ${fmt(equip)} m²
+- Roads/access: ${fmt(roads)} m²
+- Other allocations: ${fmt(other)} m²
+- Remaining/unassigned: ${fmt(Math.max(0,remainder))} m²
+
+Overall Geometry & Layout
+- Draw the site plan ONLY inside the project parcel/programming area (${fmt(siteArea)} m²). Do not draw outside the parcel.
+- Create a coherent plan de masse / site layout: building blocks positioned with setbacks, internal access/road, pedestrian paths, equipment plot, green areas, and parking/service area if "Other allocations" > 0.
+- Distribute buildings to match the built footprint (${fmt(built)} m² total) and ${d} dwellings across ~${levels} levels; label blocks (A, B, C...).
+- Place green spaces (${fmt(green)} m²) as landscaped courtyards/pockets/tree planting areas.
+- Place facilities/equipment (${fmt(equip)} m²) as a clearly identified plot.
+- Place roads/access (${fmt(roads)} m²) as a readable circulation hierarchy (main access + internal path).
+
+Typical Floor Plan
+- Include a schematic typical floor plan for one residential block: entrance/core/stairs, circulation, dwelling units, simple dimensions.
+- Number of units per typical floor should be consistent with ${d} dwellings / ${levels} levels.
+
+Drafting & Layers
+- AutoCAD DXF: clean layers (PARCELLE, BATIMENT, VOIRIE, ESPACES_VERTS, EQUIPEMENTS, AUTRES, COTATIONS, TEXTE, NIVEAU_TYPE_MURS, NIVEAU_TYPE_PIECES, NIVEAU_TYPE_NOYAU). Closed polylines for parcels/buildings/zones, text labels, simple dimensions, north arrow and scale bar.
+- SVG: clean scalable vector with grouped layers (<g id="...">), crisp linework, readable labels, soft fills (light green for landscape, light blue/gray for water/paving where relevant, neutral building fills), dark outlines.
+
+Output style
+- Professional urban planning / architectural schematic (plan de masse + plan d'étage type), clear and legible.
+- Keep it deterministic and consistent with the program values above. No invented regulatory numbers.`;
+}
+
 function downloadText(content: string, name: string, type: string) {
   const blob = new Blob([content], { type });
   const url = URL.createObjectURL(blob);
@@ -329,6 +373,7 @@ export default function PlanView({ onBack, scenarioId, scenarioName, initialLoca
   const [polygon, setPolygon] = useState<MapPoint[]>(initialLocation?.polygon ?? []);
   const [svgOut, setSvgOut] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const activeScenarioId = scenarioId ?? (pickedScenarioId || null);
   const activeScenarioName = scenarioName ?? (scenarios.find(s=>s.id===pickedScenarioId)?.name ?? "Projet");
@@ -384,6 +429,19 @@ export default function PlanView({ onBack, scenarioId, scenarioName, initialLoca
     downloadText(dxf, `${(activeScenarioName || "plan").replace(/[^a-zA-Z0-9-_]+/g,"_")}.dxf`, "application/dxf");
   };
 
+  const copyPrompt = async () => {
+    if (!detail) return;
+    const siteArea = detail.result?.balance?.site_area_m2 || detail.inputs?.site_area_m2 || 0;
+    const dwellings = detail.result?.results?.["dwellings_planned"]?.value;
+    const avgLevels = detail.result?.results?.["avg_levels"]?.value;
+    const floorAreaM2 = detail.result?.results?.["floor_area_m2"]?.value;
+    const loc = scenarios.find(s=>s.id===activeScenarioId)?.location?.label;
+    const prompt = buildAIPrompt(activeScenarioName, loc, siteArea, typeof dwellings === "number" ? dwellings : undefined, typeof avgLevels === "number" ? avgLevels : undefined, typeof floorAreaM2 === "number" ? floorAreaM2 : undefined, detail.result.balance.categories ?? [], detail.result.balance.remainder_m2 ?? 0);
+    await navigator.clipboard.writeText(prompt);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -409,6 +467,7 @@ export default function PlanView({ onBack, scenarioId, scenarioName, initialLoca
           <button type="button" className="btn-primary text-xs" onClick={generate} disabled={!activeScenarioId}>Générer le plan de masse</button>
           <button type="button" className="btn-secondary text-xs" disabled={!svgOut} onClick={() => { if (svgOut) downloadText(svgOut, `${(activeScenarioName||"plan").replace(/[^a-zA-Z0-9-_]+/g,"_")}.svg`, "image/svg+xml;charset=utf-8"); }}>Télécharger SVG</button>
           <button type="button" className="btn-secondary text-xs" disabled={!detail} onClick={exportDxf}>Télécharger DXF (AutoCAD)</button>
+          <button type="button" className="btn-secondary text-xs" disabled={!detail} onClick={() => void copyPrompt()}>{copied ? "Prompt copié" : "Copier prompt IA (ce projet)"}</button>
         </div>
         {err ? <p className="mt-2 text-[11px] text-red-700">{err}</p> : null}
         {!detail && activeScenarioId ? <p className="mt-2 text-[11px] text-ink-400">Chargement du programme...</p> : null}
