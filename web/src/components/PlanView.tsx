@@ -13,31 +13,19 @@ interface ScenarioDetailLite {
   };
 }
 interface ScenarioOption { id: string; name: string; location?: MapLocation | null }
-interface Props {
-  onBack: () => void;
-  scenarioId?: string | null;
-  scenarioName?: string | null;
-  initialLocation?: MapLocation | null;
-  scenarios?: ScenarioOption[];
-}
+interface Props { onBack: () => void; scenarioId?: string | null; scenarioName?: string | null; initialLocation?: MapLocation | null; scenarios?: ScenarioOption[] }
 
-const CATEGORY_COLORS: Record<string, string> = {
-  built_footprint: "#d7b39a",
-  green_space: "#9bc59b",
-  facilities: "#b7c8e6",
-  roads: "#d8d0c2",
-  other: "#d4c7dd",
-  remainder: "#f3eee7",
+const COLORS = {
+  parcel: "#2f5f3a",
+  building: "#d8b8a3",
+  buildingStroke: "#7a4a3a",
+  green: "#b9ddb3",
+  green2: "#d7ead2",
+  equipment: "#c9d7ee",
+  road: "#d9d3c8",
+  roadLine: "#f7f4ee",
+  text: "#243124",
 };
-const CATEGORY_LABELS: Record<string, string> = {
-  built_footprint: "Emprise bâtie / bâtiments",
-  green_space: "Espaces verts",
-  facilities: "Équipements",
-  roads: "Voirie / accès",
-  other: "Autres affectations",
-  remainder: "Espace libre",
-};
-
 function projectLocal(points: MapPoint[]): { x: number; y: number }[] {
   if (points.length === 0) return [];
   const lat0 = points.reduce((s, p) => s + p.lat, 0) / points.length * (Math.PI / 180);
@@ -52,104 +40,156 @@ function projectLocal(points: MapPoint[]): { x: number; y: number }[] {
 function fmt(n: number): string { return n.toLocaleString("fr-FR", { maximumFractionDigits: 1 }); }
 function esc(s: string): string { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
-type Zone = { id: string; label: string; area: number; color: string; x: number; y: number; w: number; h: number };
+type Rect = { x:number;y:number;w:number;h:number;label:string;kind:"building"|"green"|"equipment"|"road"|"courtyard"|"parking";area:number };
+function clamp(v:number,min:number,max:number){return Math.max(min,Math.min(max,v));}
 
-function layoutZones(categories: BalanceCategory[], remainderM2: number, _total: number, minX: number, minY: number, bw: number, bh: number): Zone[] {
-  const items: { id: string; label: string; area: number; color: string }[] = [];
-  for (const c of categories) items.push({ id: c.id, label: CATEGORY_LABELS[c.id] ?? c.label, area: Math.max(0, c.area_m2), color: CATEGORY_COLORS[c.id] ?? "#ccc" });
-  if (remainderM2 > 0.01) items.push({ id: "remainder", label: CATEGORY_LABELS.remainder, area: remainderM2, color: CATEGORY_COLORS.remainder });
-  // Two-row block layout: top row for built/facilities/other, bottom for roads/green/remainder, sized by area.
-  const topIds = new Set(["built_footprint", "facilities", "other"]);
-  const top = items.filter(i => topIds.has(i.id));
-  const bottom = items.filter(i => !topIds.has(i.id));
-  const sumTop = top.reduce((s, i) => s + i.area, 0);
-  const sumBottom = bottom.reduce((s, i) => s + i.area, 0);
-  const totalArea = Math.max(sumTop + sumBottom, 1);
-  const topH = bh * (sumTop / totalArea);
-  const bottomH = bh - topH;
-  const zones: Zone[] = [];
-  let cx = minX;
-  for (const item of top) {
-    const w = sumTop > 0 ? bw * (item.area / sumTop) : 0;
-    zones.push({ ...item, x: cx, y: minY, w, h: topH });
-    cx += w;
+function layoutPlan(siteAreaM2:number, categories:BalanceCategory[], remainderM2:number, minX:number,minY:number,bw:number,bh:number) {
+  const get = (id:string)=>categories.find(c=>c.id===id)?.area_m2 ?? 0;
+  const built = get("built_footprint");
+  const green = get("green_space") + Math.max(0, remainderM2);
+  const equip = get("facilities");
+  const roads = get("roads");
+  const other = get("other");
+  const margin = Math.min(bw,bh)*0.04;
+  const ix=minX+margin, iy=minY+margin, iw=Math.max(1,bw-margin*2), ih=Math.max(1,bh-margin*2);
+  const roadH = clamp((roads/Math.max(siteAreaM2,1))*ih*1.15, ih*0.08, ih*0.22);
+  const road: Rect = {x:ix,y:iy+ih-roadH,w:iw,h:roadH,label:`Voirie / accès (${fmt(roads)} m²)`,kind:"road",area:roads};
+  const contentY=iy, contentH=Math.max(1,ih-roadH- margin*0.3);
+  const equipShare = equip/Math.max(siteAreaM2,1);
+  const equipW = clamp(iw*clamp(equipShare*1.8,0.12,0.28), iw*0.12, iw*0.30);
+  const equipRect: Rect = {x:ix,y:contentY,w:equipW,h:contentH*0.42,label:`Équipements (${fmt(equip)} m²)`,kind:"equipment",area:equip};
+  const greenRect: Rect = {x:ix,y:contentY+contentH*0.42,w:equipW,h:contentH*0.58,label:`Espace vert`,kind:"green",area:green*0.35};
+  const buildX = ix + equipW + margin*0.5;
+  const buildW = Math.max(1, ix+iw - buildX);
+  const buildH = contentH;
+  const targetBlockArea = clamp(built/Math.max(1, Math.round(built/350)), 220, 600);
+  let nBlocks = Math.max(1, Math.round(built / Math.max(targetBlockArea,1)));
+  nBlocks = clamp(nBlocks, 1, 12);
+  const cols = nBlocks <= 2 ? nBlocks : nBlocks <= 4 ? 2 : nBlocks <= 9 ? 3 : 4;
+  const rows = Math.ceil(nBlocks/cols);
+  const gapX = buildW*0.05;
+  const gapY = buildH*0.06;
+  const cellW = (buildW - gapX*(cols-1))/cols;
+  const cellH = (buildH - gapY*(rows-1))/rows;
+  const totalCell = cellW*cellH*nBlocks;
+  const scaleFactor = Math.sqrt(clamp(built/Math.max(totalCell,1),0.25,0.92));
+  const bW = cellW*scaleFactor;
+  const bH = cellH*scaleFactor;
+  const buildings: Rect[] = [];
+  for (let i=0;i<nBlocks;i++){
+    const r=Math.floor(i/cols), c=i%cols;
+    const cx = buildX + c*(cellW+gapX) + (cellW-bW)/2;
+    const cy = contentY + r*(cellH+gapY) + (cellH-bH)/2;
+    buildings.push({x:cx,y:cy,w:bW,h:bH,label:`Bâtiment ${String.fromCharCode(65+i)}`,kind:"building",area:built/nBlocks});
   }
-  cx = minX;
-  for (const item of bottom) {
-    const w = sumBottom > 0 ? bw * (item.area / sumBottom) : 0;
-    zones.push({ ...item, x: cx, y: minY + topH, w, h: bottomH });
-    cx += w;
+  const pockets: Rect[] = [];
+  for (let r=0;r<rows;r++){
+    for (let c=0;c<cols-1;c++){
+      const gx = buildX + c*(cellW+gapX) + cellW + gapX*0.15;
+      const gy = contentY + r*(cellH+gapY) + cellH*0.1;
+      const gw = gapX*0.7;
+      const gh = cellH*0.8;
+      if (gw>2 && gh>2) pockets.push({x:gx,y:gy,w:gw,h:gh,label:"",kind:"green",area:0});
+    }
   }
-  return zones;
+  const centralGreen: Rect = {x:buildX,y:contentY+buildH- Math.min(buildH*0.16, 18),w:buildW,h:Math.min(buildH*0.16,18),label:`Espaces verts (${fmt(green)} m²)`,kind:"green",area:green*0.25};
+  const otherRect: Rect | null = other > 0 ? {x:ix+equipW*0.1,y:contentY+contentH*0.18,w:equipW*0.8,h:contentH*0.18,label:`Autres (${fmt(other)} m²)`,kind:"parking",area:other} : null;
+  return {road,equipRect,greenRect,buildings,pockets,centralGreen,otherRect,margin,ix,iy,iw,ih};
 }
 
-function buildSvg(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCategory[], remainderM2: number, name: string): { svg: string; zones: Zone[]; polyPts: {x:number;y:number}[] } {
-  const width = 1100; const height = 760; const pad = 50;
+function buildSvg(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCategory[], remainderM2: number, name: string, dwellings?: number) {
+  const width=1200, height=820, pad=55;
   let pts = projectLocal(polygon);
   if (pts.length < 3) {
-    const side = Math.sqrt(Math.max(siteAreaM2, 1));
-    const w = side * 1.35; const h = siteAreaM2 / w;
-    pts = [{x:0,y:0},{x:w,y:0},{x:w,y:h},{x:0,y:h}];
+    const side=Math.sqrt(Math.max(siteAreaM2,1));
+    const w=side*1.4, h=siteAreaM2/w;
+    pts=[{x:0,y:0},{x:w,y:0},{x:w,y:h},{x:0,y:h}];
   }
-  const xs = pts.map(p=>p.x), ys = pts.map(p=>p.y);
+  const xs=pts.map(p=>p.x), ys=pts.map(p=>p.y);
   const minX=Math.min(...xs), maxX=Math.max(...xs), minY=Math.min(...ys), maxY=Math.max(...ys);
   const bw=Math.max(maxX-minX,1), bh=Math.max(maxY-minY,1);
-  const scale = Math.min((width-pad*2)/bw,(height-pad*2-40)/bh);
-  const ox = pad + (width-pad*2-bw*scale)/2;
-  const oy = pad + (height-pad*2-40-bh*scale)/2;
+  const scale=Math.min((width-pad*2)/bw,(height-pad*2-50)/bh);
+  const ox=pad + (width-pad*2-bw*scale)/2;
+  const oy=pad + (height-pad*2-50-bh*scale)/2;
   const sx=(x:number)=>ox+(x-minX)*scale;
   const sy=(y:number)=>oy+(y-minY)*scale;
   const polyPoints = pts.map(p=>`${sx(p.x).toFixed(2)},${sy(p.y).toFixed(2)}`).join(" ");
-  const zones = layoutZones(categories, remainderM2, Math.max(siteAreaM2,1), minX, minY, bw, bh);
+  const plan = layoutPlan(siteAreaM2, categories, remainderM2, minX, minY, bw, bh);
 
-  const zoneRects = zones.map((z) => {
-    const rx=sx(z.x), ry=sy(z.y), rw=sx(z.x+z.w)-sx(z.x), rh=sy(z.y+z.h)-sy(z.y);
-    const label = esc(z.label);
-    const area = esc(fmt(z.area)) + " m²";
-    const show = rw > 55 && rh > 28;
-    const cx = rx+rw/2, cy=ry+rh/2;
+  const rectSvg = (r:Rect, fill:string, stroke:string, sw=0.8, opacity=0.9, dash="") => {
+    const x=sx(r.x), y=sy(r.y), w=sx(r.x+r.w)-sx(r.x), h=sy(r.y+r.h)-sy(r.y);
+    const label = r.label && w>55 && h>22 ? `<text x="${(x+w/2).toFixed(1)}" y="${(y+h/2+4).toFixed(1)}" text-anchor="middle" font-size="10" font-family="Arial,sans-serif" fill="${COLORS.text}">${esc(r.label)}</text>` : "";
+    return `<g><rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${Math.max(0,w).toFixed(2)}" height="${Math.max(0,h).toFixed(2)}" fill="${fill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-width="${sw}" ${dash?`stroke-dasharray="${dash}"`:""}/>${label}</g>`;
+  };
+
+  const buildingsSvg = plan.buildings.map((b)=>{
+    const x=sx(b.x), y=sy(b.y), w=sx(b.x+b.w)-sx(b.x), h=sy(b.y+b.h)-sy(b.y);
     return `<g>
-      <rect x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" width="${Math.max(0,rw).toFixed(2)}" height="${Math.max(0,rh).toFixed(2)}" fill="${z.color}" fill-opacity="0.82" stroke="#6b6b5f" stroke-width="0.8"/>
-      ${show ? `<text x="${cx.toFixed(2)}" y="${(cy-6).toFixed(2)}" text-anchor="middle" font-size="12" font-family="Arial,sans-serif" fill="#1f2a1f">${label}</text>
-      <text x="${cx.toFixed(2)}" y="${(cy+12).toFixed(2)}" text-anchor="middle" font-size="10" font-family="Arial,sans-serif" fill="#3a3a3a">${area}</text>` : ""}
+      <rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${Math.max(0,w).toFixed(2)}" height="${Math.max(0,h).toFixed(2)}" fill="${COLORS.building}" fill-opacity="0.92" stroke="${COLORS.buildingStroke}" stroke-width="1.2"/>
+      <line x1="${x.toFixed(2)}" y1="${y.toFixed(2)}" x2="${(x+w).toFixed(2)}" y2="${(y+h).toFixed(2)}" stroke="${COLORS.buildingStroke}" stroke-width="0.4" opacity="0.35"/>
+      <line x1="${(x+w).toFixed(2)}" y1="${y.toFixed(2)}" x2="${x.toFixed(2)}" y2="${(y+h).toFixed(2)}" stroke="${COLORS.buildingStroke}" stroke-width="0.4" opacity="0.35"/>
+      <text x="${(x+w/2).toFixed(1)}" y="${(y+h/2-4).toFixed(1)}" text-anchor="middle" font-size="10" font-family="Arial,sans-serif" fill="#4a2f28" font-weight="600">${esc(b.label)}</text>
+      <text x="${(x+w/2).toFixed(1)}" y="${(y+h/2+10).toFixed(1)}" text-anchor="middle" font-size="9" font-family="Arial,sans-serif" fill="#4a2f28">${esc(fmt(b.area))} m²</text>
     </g>`;
-  }).join("\n    ");
+  }).join("\n");
 
-  // building footprint inner hatch/block for built_footprint
-  const built = zones.find(z=>z.id==="built_footprint");
-  let buildingExtra = "";
-  if (built && built.w > 0 && built.h > 0) {
-    const inset = Math.min(built.w, built.h) * 0.12;
-    const bx=sx(built.x+inset), by=sy(built.y+inset), bw2=sx(built.x+built.w-inset)-bx, bh2=sy(built.y+built.h-inset)-by;
-    if (bw2>20 && bh2>20) {
-      buildingExtra = `<rect x="${bx.toFixed(2)}" y="${by.toFixed(2)}" width="${bw2.toFixed(2)}" height="${bh2.toFixed(2)}" fill="none" stroke="#7a4a3a" stroke-width="1.2"/>
-      <line x1="${bx.toFixed(2)}" y1="${by.toFixed(2)}" x2="${(bx+bw2).toFixed(2)}" y2="${(by+bh2).toFixed(2)}" stroke="#7a4a3a" stroke-width="0.5" opacity="0.5"/>
-      <line x1="${(bx+bw2).toFixed(2)}" y1="${by.toFixed(2)}" x2="${bx.toFixed(2)}" y2="${(by+bh2).toFixed(2)}" stroke="#7a4a3a" stroke-width="0.5" opacity="0.5"/>`;
-    }
-  }
-
-  const legend = zones.map((z,i)=>`<rect x="${pad + i*170}" y="${height-24}" width="12" height="12" fill="${z.color}" stroke="#777"/><text x="${pad + i*170 + 16}" y="${height-14}" font-size="10" font-family="Arial,sans-serif" fill="#333">${esc(z.label)}</text>`).join("");
+  const greenBase = `<rect x="${sx(minX).toFixed(2)}" y="${sy(minY).toFixed(2)}" width="${(sx(maxX)-sx(minX)).toFixed(2)}" height="${(sy(maxY)-sy(minY)).toFixed(2)}" fill="${COLORS.green2}" fill-opacity="0.55"/>`;
+  const roadSvg = rectSvg(plan.road, COLORS.road, "#8a8478", 1, 0.95);
+  const ry=sy(plan.road.y), rh=sy(plan.road.y+plan.road.h)-ry, rx=sx(plan.road.x), rw=sx(plan.road.x+plan.road.w)-rx;
+  const roadLine = `<line x1="${(rx+10).toFixed(1)}" y1="${(ry+rh/2).toFixed(1)}" x2="${(rx+rw-10).toFixed(1)}" y2="${(ry+rh/2).toFixed(1)}" stroke="${COLORS.roadLine}" stroke-width="1.5" stroke-dasharray="10 6"/>`;
+  const equipSvg = rectSvg(plan.equipRect, COLORS.equipment, "#6f86a8", 1, 0.9);
+  const greenSvg = rectSvg(plan.greenRect, COLORS.green, "#6f9a6a", 0.8, 0.85);
+  const centralGreenSvg = rectSvg(plan.centralGreen, COLORS.green, "#6f9a6a", 0.6, 0.7);
+  const pocketsSvg = plan.pockets.map(p=>rectSvg(p, COLORS.green, "#7da07a", 0.4, 0.6)).join("\n");
+  const otherSvg = plan.otherRect ? rectSvg(plan.otherRect, "#eadfce", "#a89a86", 0.8, 0.85, "4 3") : "";
+  const nx=width-pad-30, ny=pad+35;
+  const north = `<g><circle cx="${nx}" cy="${ny}" r="16" fill="#fff" stroke="#666"/><polygon points="${nx},${ny-12} ${nx-5},${ny+6} ${nx},${ny+2} ${nx+5},${ny+6}" fill="#333"/><text x="${nx}" y="${ny+28}" text-anchor="middle" font-size="10" font-family="Arial,sans-serif" fill="#333">N</text></g>`;
+  const metersPerPx = 1/scale;
+  const targetM = Math.pow(10, Math.floor(Math.log10(Math.max(1,60*metersPerPx))));
+  const barM = targetM * (60*metersPerPx/targetM > 2 ? 2 : 1);
+  const barPx = barM/metersPerPx;
+  const scaleBar = `<g><line x1="${pad}" y1="${height-48}" x2="${(pad+barPx).toFixed(1)}" y2="${height-48}" stroke="#333" stroke-width="2"/><line x1="${pad}" y1="${height-53}" x2="${pad}" y2="${height-43}" stroke="#333" stroke-width="1.5"/><line x1="${(pad+barPx).toFixed(1)}" y1="${height-53}" x2="${(pad+barPx).toFixed(1)}" y2="${height-43}" stroke="#333" stroke-width="1.5"/><text x="${(pad+barPx/2).toFixed(1)}" y="${height-56}" text-anchor="middle" font-size="9" font-family="Arial,sans-serif" fill="#333">${fmt(barM)} m</text></g>`;
+  const legendItems = [
+    {c:COLORS.building,l:"Bâtiments / emprise"},
+    {c:COLORS.green,l:"Espaces verts"},
+    {c:COLORS.equipment,l:"Équipements"},
+    {c:COLORS.road,l:"Voirie / accès"},
+    {c:"#eadfce",l:"Autres / stationnement"},
+  ];
+  const legend = legendItems.map((it,i)=>`<rect x="${pad + i*160}" y="${height-24}" width="12" height="12" fill="${it.c}" stroke="#777"/><text x="${pad + i*160 + 16}" y="${height-14}" font-size="10" font-family="Arial,sans-serif" fill="#333">${esc(it.l)}</text>`).join("");
+  const title = `Plan de masse 2D — ${name || "Projet"}`;
+  const subtitle = `Espace de programmation uniquement (parcelle). ${dwellings ? `Logements: ${fmt(dwellings)}. ` : ""}Surface site: ${fmt(siteAreaM2)} m². Schéma indicatif.`;
 
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 ${width} ${height}" style="max-width:${width}px;height:auto;background:#fbf9f4">
   <defs>
     <clipPath id="parcel"><polygon points="${polyPoints}" /></clipPath>
-    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ece7dd" stroke-width="0.7"/>
+    <pattern id="trees" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="4" fill="#8fbc8f" fill-opacity="0.35"/>
+      <circle cx="20" cy="18" r="3.5" fill="#7faa7f" fill-opacity="0.30"/>
     </pattern>
   </defs>
   <rect width="100%" height="100%" fill="#fbf9f4"/>
-  <rect x="${pad}" y="${pad}" width="${width-pad*2}" height="${height-pad*2-30}" fill="url(#grid)" opacity="0.5"/>
-  <text x="${pad}" y="26" font-size="17" font-family="Arial,sans-serif" fill="#2f3a2f" font-weight="700">Plan de masse 2D — ${esc(name || "Projet")}</text>
-  <text x="${pad}" y="42" font-size="10" font-family="Arial,sans-serif" fill="#666">Plan schématique généré dans l'espace de programmation (parcelle). Exportable SVG/DXF pour DAO/CAO.</text>
+  <text x="${pad}" y="26" font-size="18" font-family="Arial,sans-serif" fill="#2f3a2f" font-weight="700">${esc(title)}</text>
+  <text x="${pad}" y="42" font-size="10" font-family="Arial,sans-serif" fill="#666">${esc(subtitle)}</text>
+  ${north}
   <g clip-path="url(#parcel)">
-    ${zoneRects}
-    ${buildingExtra}
+    ${greenBase}
+    ${greenSvg}
+    ${centralGreenSvg}
+    ${pocketsSvg}
+    ${otherSvg}
+    ${equipSvg}
+    ${roadSvg}
+    ${roadLine}
+    ${buildingsSvg}
+    <rect x="${sx(minX).toFixed(2)}" y="${sy(minY).toFixed(2)}" width="${(sx(maxX)-sx(minX)).toFixed(2)}" height="${(sy(maxY)-sy(minY)).toFixed(2)}" fill="url(#trees)" fill-opacity="0.25" pointer-events="none"/>
   </g>
-  <polygon points="${polyPoints}" fill="none" stroke="#2f5f3a" stroke-width="2.5"/>
+  <polygon points="${polyPoints}" fill="none" stroke="${COLORS.parcel}" stroke-width="2.8"/>
+  ${scaleBar}
   ${legend}
 </svg>`;
-  return { svg, zones, polyPts: pts };
+  return { svg, pts, plan };
 }
 
 function downloadText(content: string, name: string, type: string) {
@@ -160,24 +200,22 @@ function downloadText(content: string, name: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-function buildDxf(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCategory[], remainderM2: number): string {
+function buildDxf(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCategory[], remainderM2: number, dwellings?: number): string {
   let pts = projectLocal(polygon);
   if (pts.length < 3) {
     const side = Math.sqrt(Math.max(siteAreaM2, 1));
-    const w = side * 1.35; const h = siteAreaM2 / w;
+    const w = side * 1.4; const h = siteAreaM2 / w;
     pts = [{x:0,y:0},{x:w,y:0},{x:w,y:h},{x:0,y:h}];
   }
   const xs = pts.map(p=>p.x), ys = pts.map(p=>p.y);
   const minX=Math.min(...xs), maxX=Math.max(...xs), minY=Math.min(...ys), maxY=Math.max(...ys);
   const bw=Math.max(maxX-minX,1), bh=Math.max(maxY-minY,1);
-  const zones = layoutZones(categories, remainderM2, Math.max(siteAreaM2,1), minX, minY, bw, bh);
-
+  const plan = layoutPlan(siteAreaM2, categories, remainderM2, minX, minY, bw, bh);
   const lines: string[] = [];
   const pair = (code: number|string, value: number|string) => { lines.push(String(code)); lines.push(String(value)); };
   pair(0, "SECTION"); pair(2, "HEADER"); pair(0, "ENDSEC");
   pair(0, "SECTION"); pair(2, "TABLES"); pair(0, "ENDSEC");
   pair(0, "SECTION"); pair(2, "ENTITIES");
-
   const poly = (layer: string, points: {x:number;y:number}[], closed=true) => {
     pair(0, "LWPOLYLINE"); pair(8, layer); pair(90, points.length); pair(70, closed ? 1 : 0);
     for (const p of points) { pair(10, p.x.toFixed(4)); pair(20, (-p.y).toFixed(4)); }
@@ -185,17 +223,16 @@ function buildDxf(polygon: MapPoint[], siteAreaM2: number, categories: BalanceCa
   const text = (layer: string, x:number, y:number, h:number, t:string) => {
     pair(0,"TEXT"); pair(8,layer); pair(10,x.toFixed(4)); pair(20,(-y).toFixed(4)); pair(40,h.toFixed(4)); pair(1,t);
   };
-
   poly("PARCELLE", pts, true);
-  text("PARCELLE", minX, minY - Math.max(bh*0.03,1), Math.max(bh*0.03,1), "PARCELLE / ESPACE DE PROGRAMMATION");
-
-  for (const z of zones) {
-    const rect = [{x:z.x,y:z.y},{x:z.x+z.w,y:z.y},{x:z.x+z.w,y:z.y+z.h},{x:z.x,y:z.y+z.h}];
-    poly(z.id.toUpperCase(), rect, true);
-    const th = Math.max(Math.min(bw,bh)*0.025, 0.5);
-    text(z.id.toUpperCase(), z.x + z.w*0.05, z.y + z.h*0.5, th, `${z.label} - ${fmt(z.area)} m2`);
-  }
-
+  text("PARCELLE", minX, minY - Math.max(bh*0.03,1), Math.max(bh*0.03,1), `PARCELLE / ESPACE DE PROGRAMMATION${dwellings ? ` - ${Math.round(dwellings)} logements` : ""}`);
+  const rectPts = (r:Rect)=>[{x:r.x,y:r.y},{x:r.x+r.w,y:r.y},{x:r.x+r.w,y:r.y+r.h},{x:r.x,y:r.y+r.h}];
+  for (const b of plan.buildings) { poly("BATIMENT", rectPts(b), true); text("BATIMENT", b.x+b.w*0.1, b.y+b.h*0.5, Math.max(bh*0.02,0.5), `${b.label} ${fmt(b.area)}m2`); }
+  poly("VOIRIE", rectPts(plan.road), true); text("VOIRIE", plan.road.x+plan.road.w*0.05, plan.road.y+plan.road.h*0.5, Math.max(bh*0.02,0.5), plan.road.label);
+  poly("EQUIPEMENTS", rectPts(plan.equipRect), true); text("EQUIPEMENTS", plan.equipRect.x+plan.equipRect.w*0.05, plan.equipRect.y+plan.equipRect.h*0.5, Math.max(bh*0.018,0.5), plan.equipRect.label);
+  poly("ESPACES_VERTS", rectPts(plan.greenRect), true); text("ESPACES_VERTS", plan.greenRect.x+plan.greenRect.w*0.05, plan.greenRect.y+plan.greenRect.h*0.5, Math.max(bh*0.018,0.5), plan.greenRect.label);
+  poly("ESPACES_VERTS", rectPts(plan.centralGreen), true);
+  if (plan.otherRect) { poly("AUTRES", rectPts(plan.otherRect), true); text("AUTRES", plan.otherRect.x+plan.otherRect.w*0.05, plan.otherRect.y+plan.otherRect.h*0.5, Math.max(bh*0.016,0.5), plan.otherRect.label); }
+  for (const p of plan.pockets) poly("ESPACES_VERTS", rectPts(p), true);
   pair(0, "ENDSEC"); pair(0, "EOF");
   return lines.join("\n");
 }
@@ -244,14 +281,16 @@ export default function PlanView({ onBack, scenarioId, scenarioName, initialLoca
     if (!detail) { setErr(activeScenarioId ? "Programme en cours de chargement." : "Sélectionnez un projet."); return; }
     const siteArea = detail.result?.balance?.site_area_m2 || detail.inputs?.site_area_m2 || 0;
     if (!(siteArea > 0)) { setErr("Surface du site invalide."); return; }
-    const { svg } = buildSvg(polygon, siteArea, detail.result.balance.categories ?? [], detail.result.balance.remainder_m2 ?? 0, activeScenarioName);
+    const dwellings = detail.result?.results?.["dwellings_planned"]?.value;
+    const { svg } = buildSvg(polygon, siteArea, detail.result.balance.categories ?? [], detail.result.balance.remainder_m2 ?? 0, activeScenarioName, typeof dwellings === "number" ? dwellings : undefined);
     setSvgOut(svg);
   };
 
   const exportDxf = () => {
     if (!detail) return;
     const siteArea = detail.result?.balance?.site_area_m2 || detail.inputs?.site_area_m2 || 0;
-    const dxf = buildDxf(polygon, siteArea, detail.result.balance.categories ?? [], detail.result.balance.remainder_m2 ?? 0);
+    const dwellings = detail.result?.results?.["dwellings_planned"]?.value;
+    const dxf = buildDxf(polygon, siteArea, detail.result.balance.categories ?? [], detail.result.balance.remainder_m2 ?? 0, typeof dwellings === "number" ? dwellings : undefined);
     downloadText(dxf, `${(activeScenarioName || "plan").replace(/[^a-zA-Z0-9-_]+/g,"_")}.dxf`, "application/dxf");
   };
 
@@ -263,7 +302,7 @@ export default function PlanView({ onBack, scenarioId, scenarioName, initialLoca
       <div className="card p-5">
         <h1 className="font-display text-xl font-semibold text-ink-900">Plan de masse 2D (CAO) — {activeScenarioName}</h1>
         <p className="mt-1 text-[11px] text-ink-500">
-          Plan généré uniquement dans l'espace de programmation (contour du projet), à partir du programme calculé. Pas sur toute la carte.
+          Plan de masse schématique généré uniquement dans l'espace de programmation (parcelle). Distribution des bâtiments, espaces verts, équipements et voirie selon le programme calculé. Exportable en SVG/DXF.
         </p>
 
         {!scenarioId && scenarios.length > 0 ? (
@@ -277,7 +316,7 @@ export default function PlanView({ onBack, scenarioId, scenarioName, initialLoca
         ) : null}
 
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" className="btn-primary text-xs" onClick={generate} disabled={!activeScenarioId}>Générer le plan 2D</button>
+          <button type="button" className="btn-primary text-xs" onClick={generate} disabled={!activeScenarioId}>Générer le plan de masse</button>
           <button type="button" className="btn-secondary text-xs" disabled={!svgOut} onClick={() => { if (svgOut) downloadText(svgOut, `${(activeScenarioName||"plan").replace(/[^a-zA-Z0-9-_]+/g,"_")}.svg`, "image/svg+xml;charset=utf-8"); }}>Télécharger SVG</button>
           <button type="button" className="btn-secondary text-xs" disabled={!detail} onClick={exportDxf}>Télécharger DXF (AutoCAD)</button>
         </div>
@@ -298,7 +337,7 @@ export default function PlanView({ onBack, scenarioId, scenarioName, initialLoca
             <p className="mt-2 text-[10px] text-ink-400">
               {polygon.length >= 3 ? "Contour de la parcelle utilisé (tracé carte)." : "Aucun contour: rectangle indicatif basé sur la surface du site."}
             </p>
-            <p className="mt-2 text-[10px] text-ink-400">Le DXF contient les polylignes des zones (calques par affectation) pour AutoCAD.</p>
+            <p className="mt-2 text-[10px] text-ink-400">Schéma indicatif automatique (non cadastral / non exécution). À valider par un professionnel.</p>
           </div>
           <div className="overflow-auto rounded border border-paper-200 bg-paper-50 p-2 min-h-[420px]">
             {svgOut ? <div dangerouslySetInnerHTML={{ __html: svgOut }} /> : (
