@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import type { ScenarioSummary, UserResponse } from "../types";
 
 export interface SaaSDashboardProps {
@@ -189,6 +189,7 @@ export default function SaaSDashboard({
   onOpenCalculator,
   onOpenProjects,
 }: SaaSDashboardProps) {
+  const [query, setQuery] = useState("");
   const handleNav = (section: string) => onNavigate(section);
   const handleAsk = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -206,6 +207,14 @@ export default function SaaSDashboard({
   const sorted = [...scenarios].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
   const recent = sorted.slice(0, 3);
   const latest = sorted[0];
+
+  const q = query.trim().toLowerCase();
+  const match = (value: string) => value.toLowerCase().includes(q);
+  const filteredScenarios = q ? sorted.filter((s) => match(s.name)) : recent;
+  const calculatorMatches = q
+    ? QUICK_CALCULATORS.filter((c) => match(c.label) || match(c.detail))
+    : [];
+  const actionMatches = q ? quickActions.filter((a) => match(a.label)) : [];
 
   const totalProjects = scenarios.length;
   const totalDwellings = scenarios.reduce((sum, s) => sum + (s.metrics.dwellings_planned?.value ?? 0), 0);
@@ -269,7 +278,53 @@ export default function SaaSDashboard({
           <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="relative w-full max-w-md">
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400"><DashboardIcon name="calc" /></span>
-              <input className="field w-full rounded-full py-2 pl-9 pr-3" placeholder="Rechercher un projet, un calcul, une norme..." aria-label="Rechercher un projet, un calcul, une norme" />
+              <input
+                className="field w-full rounded-full py-2 pl-9 pr-3"
+                placeholder="Rechercher un projet, un calcul, une norme..."
+                aria-label="Rechercher un projet, un calcul, une norme"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              {q ? (
+                <div className="absolute left-0 right-0 top-full z-40 mt-2 max-h-80 overflow-auto rounded-xl border border-paper-300 bg-white p-2 shadow-card">
+                  {filteredScenarios.length === 0 && calculatorMatches.length === 0 && actionMatches.length === 0 ? (
+                    <p className="px-2 py-2 text-[11px] text-ink-500">Aucun résultat pour “{query.trim()}”.</p>
+                  ) : null}
+                  {filteredScenarios.length > 0 ? (
+                    <div className="mb-1">
+                      <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-400">Projets</p>
+                      {filteredScenarios.slice(0, 5).map((s) => (
+                        <button key={s.id} type="button" className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs text-ink-700 hover:bg-paper-100" onClick={() => { onOpenProjects(); setQuery(""); }}>
+                          <span className="truncate">{s.name}</span>
+                          <span className="ml-2 text-[10px] text-ink-400">{s.updated_at.slice(0, 10)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {calculatorMatches.length > 0 ? (
+                    <div className="mb-1">
+                      <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-400">Calculateurs</p>
+                      {calculatorMatches.slice(0, 5).map((c) => (
+                        <button key={c.id} type="button" className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs text-ink-700 hover:bg-paper-100" onClick={() => { onOpenCalculator(c.id); setQuery(""); }}>
+                          <span>{c.label}</span>
+                          <span className="ml-2 text-[10px] text-ink-400">{c.detail}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {actionMatches.length > 0 ? (
+                    <div>
+                      <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-400">Actions</p>
+                      {actionMatches.slice(0, 4).map((a) => (
+                        <button key={a.id} type="button" className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs text-ink-700 hover:bg-paper-100" onClick={() => { a.run(); setQuery(""); }}>
+                          <DashboardIcon name={a.icon} />
+                          <span>{a.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
             <div className="flex items-center gap-3">
               <button type="button" className="rounded-full border border-paper-300 bg-white p-2 text-ink-600 transition hover:bg-paper-50" aria-label="Notifications">?</button>
@@ -314,11 +369,11 @@ export default function SaaSDashboard({
                     <h2 className="section-title">Mes projets récents</h2>
                     <button type="button" className="btn-ghost text-xs" onClick={onOpenProjects}>Voir tous →</button>
                   </div>
-                  {recent.length === 0 ? (
-                    <p className="mt-3 text-[11px] text-ink-500">Aucun scénario enregistré. Créez-en un depuis le calculateur.</p>
+                  {filteredScenarios.length === 0 ? (
+                    <p className="mt-3 text-[11px] text-ink-500">{q ? `Aucun projet trouvé pour “${query.trim()}”.` : "Aucun scénario enregistré. Créez-en un depuis le calculateur."}</p>
                   ) : (
                     <ul className="mt-3 space-y-3">
-                      {recent.map((scenario) => (
+                      {filteredScenarios.map((scenario) => (
                         <li key={scenario.id} className="flex items-center gap-3 rounded-lg border border-paper-300 bg-white/70 p-3">
                           <div className="h-12 w-16 shrink-0 rounded-md bg-ink-900/80" aria-hidden="true" />
                           <div className="min-w-0 flex-1">
