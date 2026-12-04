@@ -47,6 +47,13 @@ export interface AllocationsInput {
   other: OtherAllocationInput;
 }
 
+export interface ParkingTypeInput {
+  id: string;
+  label: string;
+  spaces_per_unit: number;
+  unit_count: number;
+}
+
 export interface ParkingInput {
   enabled: boolean;
   spaces_per_dwelling: number;
@@ -57,6 +64,7 @@ export interface ParkingInput {
   area_m2_per_car_space: number;
   area_m2_per_moto_space: number;
   area_m2_per_bike_space: number;
+  categories?: ParkingTypeInput[];
 }
 
 export interface PhaseInput {
@@ -70,6 +78,31 @@ export interface PhasingInput {
   phases: PhaseInput[];
 }
 
+export interface MixUseInput {
+  id: string;
+  label: string;
+  share_pct: number;
+  m2_per_housing_unit?: number | null;
+  jobs_per_100m2?: number | null;
+}
+
+export interface FunctionalMixInput {
+  enabled: boolean;
+  uses: MixUseInput[];
+}
+
+export interface FacilityTypeInput {
+  id: string;
+  label: string;
+  m2_per_inhabitant: number;
+  fixed_m2: number;
+}
+
+export interface FacilityCatalogInput {
+  enabled: boolean;
+  items: FacilityTypeInput[];
+}
+
 export interface Inputs {
   population: number;
   tol: number;
@@ -81,6 +114,8 @@ export interface Inputs {
   allocations: AllocationsInput;
   parking?: ParkingInput | null;
   phasing?: PhasingInput | null;
+  functional_mix?: FunctionalMixInput | null;
+  facility_catalog?: FacilityCatalogInput | null;
 }
 
 export interface MetricValue {
@@ -138,6 +173,13 @@ export interface AppliedNorms {
   avg_dwelling_area_min_m2: number;
 }
 
+export interface ParkingCategoryResult {
+  id: string;
+  label: string;
+  car_spaces: number;
+  area_m2: number;
+}
+
 export interface ParkingResult {
   enabled: boolean;
   car_spaces: number;
@@ -148,6 +190,7 @@ export interface ParkingResult {
   moto_area_m2: number;
   bike_area_m2: number;
   total_area_m2: number;
+  categories?: ParkingCategoryResult[];
 }
 
 export interface PhaseResult {
@@ -166,6 +209,35 @@ export interface PhasingResult {
   total_share_pct: number;
 }
 
+export interface MixUseResult {
+  id: string;
+  label: string;
+  share_pct: number;
+  area_m2: number;
+  housing_units?: number | null;
+  jobs?: number | null;
+}
+
+export interface FunctionalMixResult {
+  enabled: boolean;
+  total_area_m2: number;
+  uses: MixUseResult[];
+  total_share_pct: number;
+}
+
+export interface FacilityTypeResult {
+  id: string;
+  label: string;
+  required_m2: number;
+  source: string;
+}
+
+export interface FacilityCatalogResult {
+  enabled: boolean;
+  total_m2: number;
+  items: FacilityTypeResult[];
+}
+
 export interface CalculationResult {
   rules: RulesRef;
   inputs: Inputs;
@@ -176,6 +248,8 @@ export interface CalculationResult {
   formula_traces: FormulaTrace[];
   parking?: ParkingResult;
   phasing?: PhasingResult;
+  functional_mix?: FunctionalMixResult;
+  facility_catalog?: FacilityCatalogResult;
 }
 
 export interface AISection {

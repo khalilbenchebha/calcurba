@@ -55,6 +55,8 @@ const QUICK_CALCULATORS: QuickCalculator[] = [
   { id: "bilan", label: "Bilan des surfaces", detail: "Emprise / SDP / reste", icon: "file" },
   { id: "densite", label: "Densité résidentielle", detail: "hab/ha / log./ha", icon: "chart" },
   { id: "parking", label: "Stationnement", detail: "Places VL / 2RM / PMR / v?lo", icon: "map" },
+  { id: "mixite", label: "Mixit? fonctionnelle", detail: "Logements / bureaux / commerce", icon: "file" },
+  { id: "equipements_catalogue", label: "?quipements par type", detail: "Catalogue param?trable", icon: "book" },
   { id: "phasage", label: "Phasage op?rationnel", detail: "Phases / calendrier / cumuls", icon: "chart" },
 ];
 

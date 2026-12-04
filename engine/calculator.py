@@ -12,10 +12,15 @@ from engine.models import (
     AppliedNorms,
     Balance,
     CalculationResult,
+    FacilityCatalogResult,
+    FacilityTypeResult,
     FormulaTrace,
+    FunctionalMixResult,
     Inputs,
     MetricValue,
+    MixUseResult,
     NumberBound,
+    ParkingCategoryResult,
     ParkingResult,
     PhaseResult,
     PhasingResult,
@@ -367,7 +372,15 @@ def _compute_parking(inputs: Inputs, dwellings_planned: float, floor_area_m2: fl
     p = inputs.parking
     if p is None or not p.enabled:
         return ParkingResult(enabled=False)
-    car_spaces = int(math.ceil(max(0.0, dwellings_planned * p.spaces_per_dwelling + (floor_area_m2 / 100.0) * p.spaces_per_100m2_floor)))
+    base_car = max(0.0, dwellings_planned * p.spaces_per_dwelling + (floor_area_m2 / 100.0) * p.spaces_per_100m2_floor)
+    categories: list[ParkingCategoryResult] = []
+    extra_car = 0.0
+    for cat in p.categories:
+        c = max(0.0, cat.unit_count * cat.spaces_per_unit)
+        area = round(c * p.area_m2_per_car_space, 2)
+        categories.append(ParkingCategoryResult(id=cat.id, label=cat.label, car_spaces=int(math.ceil(c)), area_m2=area))
+        extra_car += c
+    car_spaces = int(math.ceil(base_car + extra_car))
     moto_spaces = int(math.ceil(car_spaces * p.moto_ratio))
     pmr_spaces = int(math.ceil(car_spaces * p.pmr_ratio))
     bike_spaces = int(math.ceil(max(0.0, dwellings_planned * p.bike_spaces_per_dwelling)))
@@ -385,6 +398,7 @@ def _compute_parking(inputs: Inputs, dwellings_planned: float, floor_area_m2: fl
         moto_area_m2=moto_area,
         bike_area_m2=bike_area,
         total_area_m2=total,
+        categories=categories,
     )
 
 
@@ -407,6 +421,30 @@ def _compute_phasing(inputs: Inputs, dwellings_planned: float, floor_area_m2: fl
         ))
     total_share = round(sum(p.share_pct for p in ph.phases), 2)
     return PhasingResult(enabled=True, phases=phases, total_share_pct=total_share)
+
+
+def _compute_functional_mix(inputs: Inputs, floor_area_m2: float) -> FunctionalMixResult:
+    mix = inputs.functional_mix
+    if mix is None or not mix.enabled or not mix.uses:
+        return FunctionalMixResult(enabled=False)
+    uses: list[MixUseResult] = []
+    for item in mix.uses:
+        area = round(floor_area_m2 * (item.share_pct / 100.0), 2)
+        housing_units = int(math.floor(area / item.m2_per_housing_unit)) if item.m2_per_housing_unit else None
+        jobs = int(math.floor((area / 100.0) * item.jobs_per_100m2)) if item.jobs_per_100m2 is not None else None
+        uses.append(MixUseResult(id=item.id, label=item.label, share_pct=item.share_pct, area_m2=area, housing_units=housing_units, jobs=jobs))
+    return FunctionalMixResult(enabled=True, total_area_m2=round(floor_area_m2, 2), uses=uses, total_share_pct=round(sum(u.share_pct for u in mix.uses), 2))
+
+
+def _compute_facility_catalog(inputs: Inputs, population: float) -> FacilityCatalogResult:
+    cat = inputs.facility_catalog
+    if cat is None or not cat.enabled or not cat.items:
+        return FacilityCatalogResult(enabled=False)
+    items: list[FacilityTypeResult] = []
+    for item in cat.items:
+        req = round(population * item.m2_per_inhabitant + item.fixed_m2, 2)
+        items.append(FacilityTypeResult(id=item.id, label=item.label, required_m2=req, source="catalog"))
+    return FacilityCatalogResult(enabled=True, total_m2=round(sum(i.required_m2 for i in items), 2), items=items)
 
 
 def calculate(inputs: Inputs, loaded: LoadedRules) -> CalculationResult:
@@ -582,6 +620,8 @@ def calculate(inputs: Inputs, loaded: LoadedRules) -> CalculationResult:
 
     parking = _compute_parking(resolved_inputs, dwellings_planned, sdp)
     phasing = _compute_phasing(resolved_inputs, dwellings_planned, sdp, green_allocated, facilities_allocated)
+    functional_mix = _compute_functional_mix(resolved_inputs, sdp)
+    facility_catalog = _compute_facility_catalog(resolved_inputs, population)
 
     return CalculationResult(
         rules=loaded.ref,
@@ -593,4 +633,6 @@ def calculate(inputs: Inputs, loaded: LoadedRules) -> CalculationResult:
         formula_traces=traces,
         parking=parking,
         phasing=phasing,
+        functional_mix=functional_mix,
+        facility_catalog=facility_catalog,
     )

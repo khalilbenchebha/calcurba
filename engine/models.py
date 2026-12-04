@@ -335,6 +335,13 @@ class AllocationsInput(StrictModel):
     other: OtherAllocationInput = Field(default_factory=OtherAllocationInput)
 
 
+class ParkingTypeInput(StrictModel):
+    id: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    spaces_per_unit: float = Field(default=0.0, ge=0)
+    unit_count: float = Field(default=0.0, ge=0)  # dwellings or 100m2 units depending on use
+
+
 class ParkingInput(StrictModel):
     enabled: bool = False
     spaces_per_dwelling: float = Field(default=1.0, ge=0)
@@ -345,6 +352,8 @@ class ParkingInput(StrictModel):
     area_m2_per_car_space: float = Field(default=25.0, gt=0)
     area_m2_per_moto_space: float = Field(default=3.0, gt=0)
     area_m2_per_bike_space: float = Field(default=1.5, gt=0)
+    # breakdown by type (optional). If provided, used in addition to base dwellings calc? We'll treat as extra categories.
+    categories: list[ParkingTypeInput] = Field(default_factory=list)
 
 
 
@@ -359,6 +368,31 @@ class PhasingInput(StrictModel):
     phases: list[PhaseInput] = Field(default_factory=list)
 
 
+class MixUseInput(StrictModel):
+    id: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    share_pct: float = Field(default=0.0, ge=0, le=100)
+    m2_per_housing_unit: float | None = Field(default=None, gt=0)
+    jobs_per_100m2: float | None = Field(default=None, ge=0)
+
+
+class FunctionalMixInput(StrictModel):
+    enabled: bool = False
+    uses: list[MixUseInput] = Field(default_factory=list)
+
+
+class FacilityTypeInput(StrictModel):
+    id: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    m2_per_inhabitant: float = Field(default=0.0, ge=0)
+    fixed_m2: float = Field(default=0.0, ge=0)
+
+
+class FacilityCatalogInput(StrictModel):
+    enabled: bool = False
+    items: list[FacilityTypeInput] = Field(default_factory=list)
+
+
 class Inputs(StrictModel):
     population: float = Field(gt=0)
     tol: float = Field(gt=0)
@@ -370,6 +404,8 @@ class Inputs(StrictModel):
     allocations: AllocationsInput | None = None
     parking: ParkingInput | None = None
     phasing: PhasingInput | None = None
+    functional_mix: FunctionalMixInput | None = None
+    facility_catalog: FacilityCatalogInput | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -442,6 +478,7 @@ class ParkingResult(StrictModel):
     moto_area_m2: float = 0.0
     bike_area_m2: float = 0.0
     total_area_m2: float = 0.0
+    categories: list[ParkingCategoryResult] = Field(default_factory=list)
 
 
 
@@ -461,6 +498,42 @@ class PhasingResult(StrictModel):
     total_share_pct: float = 0.0
 
 
+class ParkingCategoryResult(StrictModel):
+    id: str
+    label: str
+    car_spaces: int = 0
+    area_m2: float = 0.0
+
+
+class MixUseResult(StrictModel):
+    id: str
+    label: str
+    share_pct: float
+    area_m2: float
+    housing_units: int | None = None
+    jobs: int | None = None
+
+
+class FunctionalMixResult(StrictModel):
+    enabled: bool = False
+    total_area_m2: float = 0.0
+    uses: list[MixUseResult] = Field(default_factory=list)
+    total_share_pct: float = 0.0
+
+
+class FacilityTypeResult(StrictModel):
+    id: str
+    label: str
+    required_m2: float
+    source: str = "catalog"
+
+
+class FacilityCatalogResult(StrictModel):
+    enabled: bool = False
+    total_m2: float = 0.0
+    items: list[FacilityTypeResult] = Field(default_factory=list)
+
+
 class CalculationResult(StrictModel):
     rules: RulesRef
     inputs: Inputs
@@ -471,3 +544,5 @@ class CalculationResult(StrictModel):
     formula_traces: list[FormulaTrace]
     parking: ParkingResult = Field(default_factory=ParkingResult)
     phasing: PhasingResult = Field(default_factory=PhasingResult)
+    functional_mix: FunctionalMixResult = Field(default_factory=FunctionalMixResult)
+    facility_catalog: FacilityCatalogResult = Field(default_factory=FacilityCatalogResult)

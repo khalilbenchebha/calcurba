@@ -21,7 +21,9 @@ type CalcId =
   | "bilan"
   | "densite"
   | "parking"
-  | "phasage";
+  | "phasage"
+  | "mixite"
+  | "equipements_catalogue";
 
 interface CalcResult {
   result: CalculationResult | null;
@@ -85,6 +87,8 @@ function Metric({ label, value }: { label: string; value: string }) {
 const ALIASES: Record<string, CalcId> = {
   parking: "parking",
   phasage: "phasage",
+  mixite: "mixite",
+  equipements_catalogue: "equipements_catalogue",
   programmation: "capacite",
   besoins: "logements",
   espaces: "espaces_verts",
@@ -130,9 +134,11 @@ export default function CalculatorsView({ globalInputs, onApplyToGlobal, onOpenG
     densite: { population: globalInputs.population, site_area_m2: globalInputs.site_area_m2, tol: globalInputs.tol },
     parking: { parking: globalInputs.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 } },
     phasage: { phasing: globalInputs.phasing ?? { enabled: true, phases: [{ name: "Phase 1", share_pct: 50, duration_months: 12 }, { name: "Phase 2", share_pct: 50, duration_months: 12 }] } },
+    mixite: { functional_mix: globalInputs.functional_mix ?? { enabled: true, uses: [ {id:"housing", label:"Logements", share_pct:70, m2_per_housing_unit:80, jobs_per_100m2:0}, {id:"offices", label:"Bureaux", share_pct:10, m2_per_housing_unit:null, jobs_per_100m2:4}, {id:"commerce", label:"Commerce", share_pct:10, m2_per_housing_unit:null, jobs_per_100m2:3}, {id:"equipements", label:"?quipements", share_pct:10, m2_per_housing_unit:null, jobs_per_100m2:2} ] } },
+    equipements_catalogue: { facility_catalog: globalInputs.facility_catalog ?? { enabled: true, items: [ {id:"ecole", label:"?cole", m2_per_inhabitant:0, fixed_m2:0}, {id:"sante", label:"Sant?", m2_per_inhabitant:0, fixed_m2:0}, {id:"sport", label:"Sport", m2_per_inhabitant:0, fixed_m2:0}, {id:"culture", label:"Culture", m2_per_inhabitant:0, fixed_m2:0} ] } },
   });
   const [results, setResults] = useState<Record<CalcId, CalcResult>>({
-    logements: EMPTY, capacite: EMPTY, espaces_verts: EMPTY, equipements: EMPTY, voiries: EMPTY, autres: EMPTY, bilan: EMPTY, densite: EMPTY, parking: EMPTY, phasage: EMPTY,
+    logements: EMPTY, capacite: EMPTY, espaces_verts: EMPTY, equipements: EMPTY, voiries: EMPTY, autres: EMPTY, bilan: EMPTY, densite: EMPTY, parking: EMPTY, phasage: EMPTY, mixite: EMPTY, equipements_catalogue: EMPTY,
   });
 
   const patchLocal = (id: CalcId, patch: Partial<Inputs>) => {
@@ -296,13 +302,26 @@ export default function CalculatorsView({ globalInputs, onApplyToGlobal, onOpenG
       title: "Stationnement (parking)",
       desc: "Besoins en places et surfaces de stationnement.",
       fields: (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Num label="Places VL / logement" value={local.parking.parking?.spaces_per_dwelling ?? 1} step={0.1} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 }), enabled: true, spaces_per_dwelling: v } })} />
-          <Num label="Places VL / 100 m? SDP" value={local.parking.parking?.spaces_per_100m2_floor ?? 0} step={0.1} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 }), enabled: true, spaces_per_100m2_floor: v } })} />
-          <Num label="Ratio 2RM / place VL" value={local.parking.parking?.moto_ratio ?? 0.1} step={0.05} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 }), enabled: true, moto_ratio: v } })} />
-          <Num label="Ratio PMR / place VL" value={local.parking.parking?.pmr_ratio ?? 0.05} step={0.01} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 }), enabled: true, pmr_ratio: v } })} />
-          <Num label="Places v?lo / logement" value={local.parking.parking?.bike_spaces_per_dwelling ?? 0.5} step={0.1} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 }), enabled: true, bike_spaces_per_dwelling: v } })} />
-          <Num label="Surface / place VL" value={local.parking.parking?.area_m2_per_car_space ?? 25} unit="m?" step={1} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 }), enabled: true, area_m2_per_car_space: v } })} />
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Num label="Places VL / logement" value={local.parking.parking?.spaces_per_dwelling ?? 1} step={0.1} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5, categories: [] }), enabled: true, spaces_per_dwelling: v } })} />
+            <Num label="Places VL / 100 m? SDP" value={local.parking.parking?.spaces_per_100m2_floor ?? 0} step={0.1} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5, categories: [] }), enabled: true, spaces_per_100m2_floor: v } })} />
+            <Num label="Ratio 2RM / place VL" value={local.parking.parking?.moto_ratio ?? 0.1} step={0.05} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5, categories: [] }), enabled: true, moto_ratio: v } })} />
+            <Num label="Ratio PMR / place VL" value={local.parking.parking?.pmr_ratio ?? 0.05} step={0.01} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5, categories: [] }), enabled: true, pmr_ratio: v } })} />
+            <Num label="Places v?lo / logement" value={local.parking.parking?.bike_spaces_per_dwelling ?? 0.5} step={0.1} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5, categories: [] }), enabled: true, bike_spaces_per_dwelling: v } })} />
+            <Num label="Surface / place VL" value={local.parking.parking?.area_m2_per_car_space ?? 25} unit="m?" step={1} onChange={(v) => patchLocal("parking", { parking: { ...(local.parking.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5, categories: [] }), enabled: true, area_m2_per_car_space: v } })} />
+          </div>
+          <div className="border-t border-paper-200 pt-2">
+            <p className="field-label mb-2">Types additionnels (administratif / commercial / etc.)</p>
+            {(local.parking.parking?.categories ?? []).map((cat, idx) => (
+              <div key={idx} className="mb-2 grid gap-2 sm:grid-cols-3">
+                <label className="block"><span className="field-label">Type</span><input className="field" value={cat.label} onChange={(e)=>{ const cats=[...(local.parking.parking?.categories ?? [])]; cats[idx]={...cat,label:e.target.value}; patchLocal("parking",{parking:{...(local.parking.parking ?? { enabled:true, spaces_per_dwelling:1, spaces_per_100m2_floor:0, moto_ratio:0.1, pmr_ratio:0.05, bike_spaces_per_dwelling:0.5, area_m2_per_car_space:25, area_m2_per_moto_space:3, area_m2_per_bike_space:1.5, categories:[] }), enabled:true, categories:cats}}); }} /></label>
+                <Num label="Places / unit?" value={cat.spaces_per_unit} step={0.1} onChange={(v)=>{ const cats=[...(local.parking.parking?.categories ?? [])]; cats[idx]={...cat,spaces_per_unit:v}; patchLocal("parking",{parking:{...(local.parking.parking ?? { enabled:true, spaces_per_dwelling:1, spaces_per_100m2_floor:0, moto_ratio:0.1, pmr_ratio:0.05, bike_spaces_per_dwelling:0.5, area_m2_per_car_space:25, area_m2_per_moto_space:3, area_m2_per_bike_space:1.5, categories:[] }), enabled:true, categories:cats}}); }} />
+                <Num label="Nb unit?s (log./100m?)" value={cat.unit_count} step={1} onChange={(v)=>{ const cats=[...(local.parking.parking?.categories ?? [])]; cats[idx]={...cat,unit_count:v}; patchLocal("parking",{parking:{...(local.parking.parking ?? { enabled:true, spaces_per_dwelling:1, spaces_per_100m2_floor:0, moto_ratio:0.1, pmr_ratio:0.05, bike_spaces_per_dwelling:0.5, area_m2_per_car_space:25, area_m2_per_moto_space:3, area_m2_per_bike_space:1.5, categories:[] }), enabled:true, categories:cats}}); }} />
+              </div>
+            ))}
+            <button type="button" className="btn-secondary text-xs" onClick={()=>{ const cats=[...(local.parking.parking?.categories ?? []), {id:`cat-${Date.now()}`, label:"Commercial", spaces_per_unit:1, unit_count:0}]; patchLocal("parking",{parking:{...(local.parking.parking ?? { enabled:true, spaces_per_dwelling:1, spaces_per_100m2_floor:0, moto_ratio:0.1, pmr_ratio:0.05, bike_spaces_per_dwelling:0.5, area_m2_per_car_space:25, area_m2_per_moto_space:3, area_m2_per_bike_space:1.5, categories:[] }), enabled:true, categories:cats}}); }}>+ Ajouter type</button>
+          </div>
         </div>
       ),
       metrics: (r) => (
@@ -318,10 +337,20 @@ export default function CalculatorsView({ globalInputs, onApplyToGlobal, onOpenG
     {
       id: "phasage",
       title: "Phasage op?rationnel",
-      desc: "R?partition du programme en phases.",
+      desc: "R?partition du programme en phases (?ditable).",
       fields: (
-        <div className="space-y-2 text-[11px] text-ink-500">
-          <p>Phases par d?faut : 50% / 50% (modifiable ensuite). Calcule la r?partition des logements, SDP, EV et ?quipements.</p>
+        <div className="space-y-2">
+          {(local.phasage.phasing?.phases ?? []).map((ph, idx) => (
+            <div key={idx} className="grid gap-2 sm:grid-cols-3">
+              <label className="block"><span className="field-label">Phase</span><input className="field" value={ph.name} onChange={(e)=>{ const phases=[...(local.phasage.phasing?.phases ?? [])]; phases[idx]={...ph, name:e.target.value}; patchLocal("phasage",{phasing:{enabled:true, phases}}); }} /></label>
+              <Num label="Part (%)" value={ph.share_pct} step={1} onChange={(v)=>{ const phases=[...(local.phasage.phasing?.phases ?? [])]; phases[idx]={...ph, share_pct:v}; patchLocal("phasage",{phasing:{enabled:true, phases}}); }} />
+              <Num label="Dur?e (mois)" value={ph.duration_months} step={1} min={1} onChange={(v)=>{ const phases=[...(local.phasage.phasing?.phases ?? [])]; phases[idx]={...ph, duration_months:Math.max(1,Math.round(v))}; patchLocal("phasage",{phasing:{enabled:true, phases}}); }} />
+            </div>
+          ))}
+          <div className="flex gap-2">
+            <button type="button" className="btn-secondary text-xs" onClick={()=>{ const phases=[...(local.phasage.phasing?.phases ?? []), {name:`Phase ${(local.phasage.phasing?.phases?.length ?? 0)+1}`, share_pct:0, duration_months:12}]; patchLocal("phasage",{phasing:{enabled:true, phases}}); }}>+ Ajouter phase</button>
+            {(local.phasage.phasing?.phases?.length ?? 0) > 1 ? <button type="button" className="btn-ghost text-xs" onClick={()=>{ const phases=[...(local.phasage.phasing?.phases ?? [])]; phases.pop(); patchLocal("phasage",{phasing:{enabled:true, phases}}); }}>Supprimer derni?re</button> : null}
+          </div>
         </div>
       ),
       metrics: (r) => (
@@ -333,7 +362,64 @@ export default function CalculatorsView({ globalInputs, onApplyToGlobal, onOpenG
           {(r.phasing?.phases ?? []).map((p) => (
             <div key={p.name} className="rounded-lg border border-paper-300 bg-white/70 px-3 py-2">
               <p className="text-[10px] uppercase tracking-wide text-ink-400">{p.name} ? {p.share_pct}% / {p.duration_months} mois</p>
-              <p className="num mt-0.5 text-sm font-semibold text-ink-900">{p.dwellings} log. ? {formatNumber(p.floor_area_m2, 0)} m? SDP</p>
+              <p className="num mt-0.5 text-sm font-semibold text-ink-900">{p.dwellings} log. ? {formatNumber(p.floor_area_m2, 0)} m? SDP ? {formatNumber(p.green_m2,0)} m? EV</p>
+            </div>
+          ))}
+        </div>
+      ),
+    },
+    {
+      id: "mixite",
+      title: "Programmation fonctionnelle / mixit?",
+      desc: "R?partition de la SDP par usage (logements, bureaux, commerce, ?quipements...).",
+      fields: (
+        <div className="space-y-2">
+          {(local.mixite.functional_mix?.uses ?? []).map((u, idx) => (
+            <div key={idx} className="grid gap-2 sm:grid-cols-4">
+              <label className="block"><span className="field-label">Usage</span><input className="field" value={u.label} onChange={(e)=>{ const uses=[...(local.mixite.functional_mix?.uses ?? [])]; uses[idx]={...u, label:e.target.value, id:u.id||`use-${idx}`}; patchLocal("mixite",{functional_mix:{enabled:true, uses}}); }} /></label>
+              <Num label="Part (%)" value={u.share_pct} step={1} onChange={(v)=>{ const uses=[...(local.mixite.functional_mix?.uses ?? [])]; uses[idx]={...u, share_pct:v}; patchLocal("mixite",{functional_mix:{enabled:true, uses}}); }} />
+              <Num label="m? / logement" value={u.m2_per_housing_unit ?? 0} step={1} onChange={(v)=>{ const uses=[...(local.mixite.functional_mix?.uses ?? [])]; uses[idx]={...u, m2_per_housing_unit:v>0?v:null}; patchLocal("mixite",{functional_mix:{enabled:true, uses}}); }} />
+              <Num label="Emplois / 100 m?" value={u.jobs_per_100m2 ?? 0} step={0.5} onChange={(v)=>{ const uses=[...(local.mixite.functional_mix?.uses ?? [])]; uses[idx]={...u, jobs_per_100m2:v}; patchLocal("mixite",{functional_mix:{enabled:true, uses}}); }} />
+            </div>
+          ))}
+          <button type="button" className="btn-secondary text-xs" onClick={()=>{ const uses=[...(local.mixite.functional_mix?.uses ?? []), {id:`use-${Date.now()}`, label:"Nouvel usage", share_pct:0, m2_per_housing_unit:null, jobs_per_100m2:null}]; patchLocal("mixite",{functional_mix:{enabled:true, uses}}); }}>+ Ajouter usage</button>
+        </div>
+      ),
+      metrics: (r) => (
+        <div className="space-y-2">
+          <Metric label="Part totale" value={`${formatNumber(r.functional_mix?.total_share_pct ?? 0, 0)} %`} />
+          {(r.functional_mix?.uses ?? []).map((u) => (
+            <div key={u.id} className="rounded-lg border border-paper-300 bg-white/70 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wide text-ink-400">{u.label} ? {u.share_pct}%</p>
+              <p className="num mt-0.5 text-sm font-semibold text-ink-900">{formatNumber(u.area_m2,0)} m? {u.housing_units!=null?`? ${u.housing_units} log.`:""} {u.jobs!=null?`? ${u.jobs} emplois`:""}</p>
+            </div>
+          ))}
+        </div>
+      ),
+    },
+    {
+      id: "equipements_catalogue",
+      title: "?quipements par type (catalogue)",
+      desc: "Catalogue param?trable (m?/hab + m? fixe). Aucune norme impos?e.",
+      fields: (
+        <div className="space-y-2">
+          {(local.equipements_catalogue.facility_catalog?.items ?? []).map((it, idx) => (
+            <div key={idx} className="grid gap-2 sm:grid-cols-3">
+              <label className="block"><span className="field-label">Type</span><input className="field" value={it.label} onChange={(e)=>{ const items=[...(local.equipements_catalogue.facility_catalog?.items ?? [])]; items[idx]={...it, label:e.target.value, id:it.id||`eq-${idx}`}; patchLocal("equipements_catalogue",{facility_catalog:{enabled:true, items}}); }} /></label>
+              <Num label="m? / habitant" value={it.m2_per_inhabitant} step={0.1} onChange={(v)=>{ const items=[...(local.equipements_catalogue.facility_catalog?.items ?? [])]; items[idx]={...it, m2_per_inhabitant:v}; patchLocal("equipements_catalogue",{facility_catalog:{enabled:true, items}}); }} />
+              <Num label="Surface fixe (m?)" value={it.fixed_m2} step={10} onChange={(v)=>{ const items=[...(local.equipements_catalogue.facility_catalog?.items ?? [])]; items[idx]={...it, fixed_m2:v}; patchLocal("equipements_catalogue",{facility_catalog:{enabled:true, items}}); }} />
+            </div>
+          ))}
+          <button type="button" className="btn-secondary text-xs" onClick={()=>{ const items=[...(local.equipements_catalogue.facility_catalog?.items ?? []), {id:`eq-${Date.now()}`, label:"Nouvel ?quipement", m2_per_inhabitant:0, fixed_m2:0}]; patchLocal("equipements_catalogue",{facility_catalog:{enabled:true, items}}); }}>+ Ajouter type</button>
+        </div>
+      ),
+      metrics: (r) => (
+        <div className="space-y-2">
+          <Metric label="Total catalogue" value={`${formatNumber(r.facility_catalog?.total_m2 ?? 0, 0)} m?`} />
+          {(r.facility_catalog?.items ?? []).map((it) => (
+            <div key={it.id} className="rounded-lg border border-paper-300 bg-white/70 px-3 py-2">
+              <p className="text-[10px] uppercase tracking-wide text-ink-400">{it.label}</p>
+              <p className="num mt-0.5 text-sm font-semibold text-ink-900">{formatNumber(it.required_m2,0)} m?</p>
             </div>
           ))}
         </div>
