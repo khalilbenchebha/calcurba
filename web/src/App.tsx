@@ -127,6 +127,12 @@ export default function App() {
   const [verifyToken] = useState<string | null>(() => {
     return new URLSearchParams(window.location.search).get("verify");
   });
+  const [authTokenFromUrl] = useState<string | null>(() => {
+    return new URLSearchParams(window.location.search).get("auth_token");
+  });
+  const [authErrorFromUrl] = useState<string | null>(() => {
+    return new URLSearchParams(window.location.search).get("auth_error");
+  });
 
   const notify = useCallback(
     (message: string, tone: Toast["tone"] = "info") => {
@@ -185,6 +191,20 @@ export default function App() {
       cancelled = true;
     };
   }, [verifyToken]);
+
+  useEffect(() => {
+    if (!authTokenFromUrl && !authErrorFromUrl) return;
+    window.history.replaceState({}, "", window.location.pathname);
+    if (authErrorFromUrl) {
+      setAuthError(decodeURIComponent(authErrorFromUrl));
+      return;
+    }
+    if (authTokenFromUrl) {
+      setAuthToken(authTokenFromUrl);
+      setToken(authTokenFromUrl);
+      setAuthError(null);
+    }
+  }, [authTokenFromUrl, authErrorFromUrl]);
 
   const refreshScenarios = useCallback(async () => {
     try {

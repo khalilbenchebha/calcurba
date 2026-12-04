@@ -69,10 +69,17 @@ class Settings:
     smtp_starttls: bool = True
     app_base_url: str = "http://127.0.0.1:8000"
     database_url: str = ""
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    oauth_state_secret: str = ""
 
     @property
     def smtp_configured(self) -> bool:
         return bool(self.smtp_host and self.smtp_from)
+
+    @property
+    def google_oauth_configured(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret)
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -110,4 +117,7 @@ class Settings:
                 "CALC_APP_BASE_URL", "http://127.0.0.1:8000"
             ).strip().rstrip("/"),
             database_url=os.getenv("DATABASE_URL", "").strip(),
+            google_client_id=os.getenv("CALC_GOOGLE_CLIENT_ID", "").strip(),
+            google_client_secret=os.getenv("CALC_GOOGLE_CLIENT_SECRET", "").strip(),
+            oauth_state_secret=os.getenv("CALC_OAUTH_STATE_SECRET", "").strip(),
         )

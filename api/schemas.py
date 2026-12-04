@@ -110,6 +110,7 @@ class ProfileResponse(StrictModel):
     ai_configured: bool
     ai_provider: str | None = None
     ai_model: str | None = None
+    google_auth_enabled: bool = False
 
 
 class HealthResponse(StrictModel):

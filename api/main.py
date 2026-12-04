@@ -2,20 +2,26 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import logging
 import re
 import secrets
+import time
 import unicodedata
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, cast
+from urllib.parse import quote, urlencode
 
+import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from ai.client import AIClientError, OpenAICompatibleClient, ProviderSettings
@@ -496,6 +502,114 @@ def me(user: Annotated[UserRecord, Depends(current_user)]) -> UserResponse:
     return _user_response(user)
 
 
+def _oauth_state_secret(settings: Settings) -> str:
+    return settings.oauth_state_secret or settings.admin_token or settings.google_client_secret
+
+
+def _sign_oauth_state(settings: Settings) -> str:
+    payload = {"nonce": secrets.token_urlsafe(16), "ts": int(time.time())}
+    raw = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode()
+    sig = hmac.new(_oauth_state_secret(settings).encode(), raw.encode(), hashlib.sha256).hexdigest()
+    return f"{raw}.{sig}"
+
+
+def _verify_oauth_state(settings: Settings, state: str, max_age_s: int = 600) -> bool:
+    try:
+        raw, sig = state.rsplit(".", 1)
+    except ValueError:
+        return False
+    expected = hmac.new(_oauth_state_secret(settings).encode(), raw.encode(), hashlib.sha256).hexdigest()
+    if not secrets.compare_digest(sig, expected):
+        return False
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(raw.encode()).decode())
+        ts = int(payload.get("ts", 0))
+    except Exception:
+        return False
+    return abs(int(time.time()) - ts) <= max_age_s
+
+
+@app.get("/api/auth/google/login")
+def google_login(request: Request) -> RedirectResponse:
+    settings: Settings = request.app.state.settings
+    if not settings.google_oauth_configured:
+        raise HTTPException(status_code=503, detail="Connexion Google non configurée.")
+    state = _sign_oauth_state(settings)
+    redirect_uri = f"{settings.app_base_url}/api/auth/google/callback"
+    params = {
+        "client_id": settings.google_client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "state": state,
+        "prompt": "select_account",
+    }
+    return RedirectResponse(f"https://accounts.google.com/o/oauth2/v2/auth?{urlencode(params)}")
+
+
+@app.get("/api/auth/google/callback")
+async def google_callback(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+) -> RedirectResponse:
+    settings: Settings = request.app.state.settings
+    frontend = f"{settings.app_base_url}/"
+    if error:
+        return RedirectResponse(f"{frontend}?auth_error={quote('Connexion Google annulée.')}")
+    if not settings.google_oauth_configured:
+        return RedirectResponse(f"{frontend}?auth_error={quote('Connexion Google non configurée.')}")
+    if not code or not state or not _verify_oauth_state(settings, state):
+        return RedirectResponse(f"{frontend}?auth_error={quote('État OAuth invalide. Réessayez.')}")
+
+    redirect_uri = f"{settings.app_base_url}/api/auth/google/callback"
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            token_res = await client.post(
+                "https://oauth2.googleapis.com/token",
+                data={
+                    "client_id": settings.google_client_id,
+                    "client_secret": settings.google_client_secret,
+                    "code": code,
+                    "grant_type": "authorization_code",
+                    "redirect_uri": redirect_uri,
+                },
+            )
+            token_res.raise_for_status()
+            token_payload = token_res.json()
+            access_token = str(token_payload.get("access_token", ""))
+            if not access_token:
+                raise ValueError("missing access_token")
+            user_res = await client.get(
+                "https://openidconnect.googleapis.com/v1/userinfo",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            user_res.raise_for_status()
+            info = user_res.json()
+    except Exception:
+        return RedirectResponse(f"{frontend}?auth_error={quote('Échec de la connexion Google. Réessayez.')}")
+
+    email = str(info.get("email", "")).strip().lower()
+    email_verified = bool(info.get("email_verified", False))
+    if not email or not EMAIL_RE.match(email):
+        return RedirectResponse(f"{frontend}?auth_error={quote('E-mail Google invalide.')}")
+    if not email_verified:
+        return RedirectResponse(f"{frontend}?auth_error={quote('E-mail Google non vérifié.')}")
+
+    auth_store = _auth_store(request)
+    user = auth_store.get_user_by_email(email)
+    if user is None:
+        user = auth_store.create_user(email, secrets.token_urlsafe(32))
+    if not user.email_verified:
+        auth_store.mark_email_verified(user.id)
+        user = auth_store.get_user_by_email(email) or user
+
+    token = secrets.token_urlsafe(32)
+    auth_store.create_token(user.id, token)
+    return RedirectResponse(f"{frontend}?auth_token={quote(token, safe='')}")
+
+
 def require_admin(
     request: Request,
     authorization: Annotated[str | None, Header()] = None,
@@ -720,7 +834,7 @@ def geocode(q: str) -> list[dict[str, Any]]:
     query = q.strip()
     if not query:
         return []
-    from urllib.parse import urlencode
+    from urllib.parse import quote, urlencode
     from urllib.request import Request as UrlRequest, urlopen
 
     url = "https://nominatim.openstreetmap.org/search?" + urlencode(
@@ -769,6 +883,7 @@ def profile(request: Request) -> ProfileResponse:
         ai_configured=bool(settings.ai_base_url and settings.ai_model),
         ai_provider=settings.ai_provider,
         ai_model=settings.ai_model,
+        google_auth_enabled=settings.google_oauth_configured,
     )
 
 
