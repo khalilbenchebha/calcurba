@@ -790,11 +790,11 @@ export default function App() {
         scenarioId={mapScenario?.id ?? null}
         scenarioName={mapScenario?.name ?? null}
         initialLocation={mapScenario?.location ?? null}
-        onSaveLocation={async (location) => {
-          if (!mapScenario) return;
+        scenarios={scenarios.map((s) => ({ id: s.id, name: s.name, location: s.location ?? null }))}
+        onSaveLocation={async (location, scenarioId) => {
           setBusy(true);
           try {
-            await apiFetch(`/api/scenarios/${mapScenario.id}`, {
+            await apiFetch(`/api/scenarios/${scenarioId}`, {
               method: "PUT",
               body: JSON.stringify({ location }),
             });
