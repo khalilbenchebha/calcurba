@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, apiChangePassword, apiFetch, apiForgotPassword, apiLogin, apiLogout, apiMe, apiRegister, apiVerifyEmail, downloadExport, getAuthToken, setAuthToken } from "./api";
 import type {
   AICommentary,
@@ -110,6 +110,9 @@ export default function App() {
   const [showCompare, setShowCompare] = useState(true);
   const [formulaKey, setFormulaKey] = useState<string | null>(null);
   const [section, setSection] = useState<string>("dashboard");
+  const [navHistory, setNavHistory] = useState<string[]>([]);
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
   const [activeCalculator, setActiveCalculator] = useState<string | null>(null);
   const [mapScenarioId, setMapScenarioId] = useState<string | null>(null);
   const [user, setUser] = useState<UserResponse | null>(null);
@@ -588,10 +591,35 @@ export default function App() {
   };
 
   const handleNavigate = useCallback((next: string) => {
-    if (next === "calculateurs") {
-      setActiveCalculator(null);
-    }
+    if (next === "calculateurs") setActiveCalculator(null);
+    const current = sectionRef.current;
+    if (current === next) return;
+    setNavHistory((h) => [...h, current]);
+    sectionRef.current = next;
     setSection(next);
+    window.history.pushState({ section: next }, "", window.location.pathname);
+  }, []);
+
+  const handleBack = useCallback(() => {
+    if (navHistory.length > 0) {
+      window.history.back();
+    }
+  }, [navHistory.length]);
+
+  useEffect(() => {
+    window.history.replaceState({ section: sectionRef.current }, "", window.location.pathname);
+  }, []);
+
+  useEffect(() => {
+    const onPopState = (e: PopStateEvent) => {
+      const target = (e.state as { section?: string } | null)?.section;
+      const next = typeof target === "string" ? target : "dashboard";
+      sectionRef.current = next;
+      setSection(next);
+      setNavHistory((h) => (h.length > 0 ? h.slice(0, -1) : h));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
   if (shareToken) {
@@ -825,6 +853,16 @@ export default function App() {
       <header className="sticky top-0 z-30 border-b border-paper-300/80 bg-paper-100/90 backdrop-blur">
         <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-baseline gap-3">
+            {navHistory.length > 0 ? (
+              <button
+                type="button"
+                className="btn-ghost -ml-2 px-2 py-1 text-xs"
+                onClick={handleBack}
+                title="Revenir à la page précédente"
+              >
+                ← Retour
+              </button>
+            ) : null}
             <a href="/" className="group flex items-baseline gap-2">
               <span className="font-display text-lg font-semibold tracking-tight text-ink-900">
                 Calculatrice de l'urbaniste
