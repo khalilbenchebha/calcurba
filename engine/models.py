@@ -347,15 +347,6 @@ class ParkingInput(StrictModel):
     area_m2_per_bike_space: float = Field(default=1.5, gt=0)
 
 
-class VrdInput(StrictModel):
-    enabled: bool = False
-    road_linear_m: float = Field(default=0.0, ge=0)
-    road_width_m: float = Field(default=7.0, gt=0)
-    sidewalks_m2: float = Field(default=0.0, ge=0)
-    networks_linear_m: float = Field(default=0.0, ge=0)
-    road_cost_per_m2: float = Field(default=0.0, ge=0)
-    networks_cost_per_ml: float = Field(default=0.0, ge=0)
-
 
 class PhaseInput(StrictModel):
     name: str = Field(min_length=1)
@@ -378,7 +369,6 @@ class Inputs(StrictModel):
     facilities_m2_per_inhabitant: float | None = Field(default=None, ge=0)
     allocations: AllocationsInput | None = None
     parking: ParkingInput | None = None
-    vrd: VrdInput | None = None
     phasing: PhasingInput | None = None
 
 
@@ -454,15 +444,6 @@ class ParkingResult(StrictModel):
     total_area_m2: float = 0.0
 
 
-class VrdResult(StrictModel):
-    enabled: bool = False
-    road_surface_m2: float = 0.0
-    sidewalks_m2: float = 0.0
-    networks_linear_m: float = 0.0
-    road_cost: float = 0.0
-    networks_cost: float = 0.0
-    total_cost: float = 0.0
-
 
 class PhaseResult(StrictModel):
     name: str
@@ -489,5 +470,4 @@ class CalculationResult(StrictModel):
     findings: list[Finding]
     formula_traces: list[FormulaTrace]
     parking: ParkingResult = Field(default_factory=ParkingResult)
-    vrd: VrdResult = Field(default_factory=VrdResult)
     phasing: PhasingResult = Field(default_factory=PhasingResult)

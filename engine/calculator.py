@@ -21,7 +21,6 @@ from engine.models import (
     PhasingResult,
     RoadsInput,
     RulesProfile,
-    VrdResult,
 )
 from engine.rules_loader import LoadedRules
 from engine.units import format_fr_number
@@ -389,23 +388,6 @@ def _compute_parking(inputs: Inputs, dwellings_planned: float, floor_area_m2: fl
     )
 
 
-def _compute_vrd(inputs: Inputs) -> VrdResult:
-    v = inputs.vrd
-    if v is None or not v.enabled:
-        return VrdResult(enabled=False)
-    road_surface = round(v.road_linear_m * v.road_width_m, 2)
-    road_cost = round((road_surface + v.sidewalks_m2) * v.road_cost_per_m2, 2)
-    networks_cost = round(v.networks_linear_m * v.networks_cost_per_ml, 2)
-    return VrdResult(
-        enabled=True,
-        road_surface_m2=road_surface,
-        sidewalks_m2=round(v.sidewalks_m2, 2),
-        networks_linear_m=round(v.networks_linear_m, 2),
-        road_cost=road_cost,
-        networks_cost=networks_cost,
-        total_cost=round(road_cost + networks_cost, 2),
-    )
-
 
 def _compute_phasing(inputs: Inputs, dwellings_planned: float, floor_area_m2: float, green_m2: float, facilities_m2: float) -> PhasingResult:
     ph = inputs.phasing
@@ -599,7 +581,6 @@ def calculate(inputs: Inputs, loaded: LoadedRules) -> CalculationResult:
     )
 
     parking = _compute_parking(resolved_inputs, dwellings_planned, sdp)
-    vrd = _compute_vrd(resolved_inputs)
     phasing = _compute_phasing(resolved_inputs, dwellings_planned, sdp, green_allocated, facilities_allocated)
 
     return CalculationResult(
@@ -611,6 +592,5 @@ def calculate(inputs: Inputs, loaded: LoadedRules) -> CalculationResult:
         findings=findings,
         formula_traces=traces,
         parking=parking,
-        vrd=vrd,
         phasing=phasing,
     )

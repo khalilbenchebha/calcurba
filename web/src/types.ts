@@ -59,16 +59,6 @@ export interface ParkingInput {
   area_m2_per_bike_space: number;
 }
 
-export interface VrdInput {
-  enabled: boolean;
-  road_linear_m: number;
-  road_width_m: number;
-  sidewalks_m2: number;
-  networks_linear_m: number;
-  road_cost_per_m2: number;
-  networks_cost_per_ml: number;
-}
-
 export interface PhaseInput {
   name: string;
   share_pct: number;
@@ -90,7 +80,6 @@ export interface Inputs {
   facilities_m2_per_inhabitant: number | null;
   allocations: AllocationsInput;
   parking?: ParkingInput | null;
-  vrd?: VrdInput | null;
   phasing?: PhasingInput | null;
 }
 
@@ -161,16 +150,6 @@ export interface ParkingResult {
   total_area_m2: number;
 }
 
-export interface VrdResult {
-  enabled: boolean;
-  road_surface_m2: number;
-  sidewalks_m2: number;
-  networks_linear_m: number;
-  road_cost: number;
-  networks_cost: number;
-  total_cost: number;
-}
-
 export interface PhaseResult {
   name: string;
   share_pct: number;
@@ -196,7 +175,6 @@ export interface CalculationResult {
   findings: Finding[];
   formula_traces: FormulaTrace[];
   parking?: ParkingResult;
-  vrd?: VrdResult;
   phasing?: PhasingResult;
 }
 

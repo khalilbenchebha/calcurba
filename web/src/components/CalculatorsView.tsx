@@ -21,7 +21,6 @@ type CalcId =
   | "bilan"
   | "densite"
   | "parking"
-  | "vrd"
   | "phasage";
 
 interface CalcResult {
@@ -47,7 +46,6 @@ function mergeInputs(base: Partial<Inputs>, patch: Partial<Inputs>): Partial<Inp
       other: { ...(bAlloc.other ?? {}), ...(pAlloc.other ?? {}) } as Inputs["allocations"]["other"],
     },
     parking: { ...(base.parking ?? {}), ...(patch.parking ?? {}) } as Inputs["parking"],
-    vrd: { ...(base.vrd ?? {}), ...(patch.vrd ?? {}) } as Inputs["vrd"],
     phasing: patch.phasing ?? base.phasing,
   };
 }
@@ -86,7 +84,6 @@ function Metric({ label, value }: { label: string; value: string }) {
 
 const ALIASES: Record<string, CalcId> = {
   parking: "parking",
-  vrd: "vrd",
   phasage: "phasage",
   programmation: "capacite",
   besoins: "logements",
@@ -132,11 +129,10 @@ export default function CalculatorsView({ globalInputs, onApplyToGlobal, onOpenG
     },
     densite: { population: globalInputs.population, site_area_m2: globalInputs.site_area_m2, tol: globalInputs.tol },
     parking: { parking: globalInputs.parking ?? { enabled: true, spaces_per_dwelling: 1, spaces_per_100m2_floor: 0, moto_ratio: 0.1, pmr_ratio: 0.05, bike_spaces_per_dwelling: 0.5, area_m2_per_car_space: 25, area_m2_per_moto_space: 3, area_m2_per_bike_space: 1.5 } },
-    vrd: { vrd: globalInputs.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 } },
     phasage: { phasing: globalInputs.phasing ?? { enabled: true, phases: [{ name: "Phase 1", share_pct: 50, duration_months: 12 }, { name: "Phase 2", share_pct: 50, duration_months: 12 }] } },
   });
   const [results, setResults] = useState<Record<CalcId, CalcResult>>({
-    logements: EMPTY, capacite: EMPTY, espaces_verts: EMPTY, equipements: EMPTY, voiries: EMPTY, autres: EMPTY, bilan: EMPTY, densite: EMPTY, parking: EMPTY, vrd: EMPTY, phasage: EMPTY,
+    logements: EMPTY, capacite: EMPTY, espaces_verts: EMPTY, equipements: EMPTY, voiries: EMPTY, autres: EMPTY, bilan: EMPTY, densite: EMPTY, parking: EMPTY, phasage: EMPTY,
   });
 
   const patchLocal = (id: CalcId, patch: Partial<Inputs>) => {
@@ -316,30 +312,6 @@ export default function CalculatorsView({ globalInputs, onApplyToGlobal, onOpenG
           <Metric label="Places 2RM" value={formatNumber(r.parking?.moto_spaces ?? 0, 0)} />
           <Metric label="Places v?lo" value={formatNumber(r.parking?.bike_spaces ?? 0, 0)} />
           <Metric label="Surface totale parking" value={`${formatNumber(r.parking?.total_area_m2 ?? 0, 0)} m?`} />
-        </div>
-      ),
-    },
-    {
-      id: "vrd",
-      title: "VRD / Voirie et r?seaux",
-      desc: "Lin?aire, surfaces et co?t indicatif VRD.",
-      fields: (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Num label="Lin?aire voirie" value={local.vrd.vrd?.road_linear_m ?? 0} unit="ml" step={10} onChange={(v) => patchLocal("vrd", { vrd: { ...(local.vrd.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 }), enabled: true, road_linear_m: v } })} />
-          <Num label="Largeur voirie" value={local.vrd.vrd?.road_width_m ?? 7} unit="m" step={0.5} onChange={(v) => patchLocal("vrd", { vrd: { ...(local.vrd.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 }), enabled: true, road_width_m: v } })} />
-          <Num label="Trottoirs / cheminements" value={local.vrd.vrd?.sidewalks_m2 ?? 0} unit="m?" step={10} onChange={(v) => patchLocal("vrd", { vrd: { ...(local.vrd.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 }), enabled: true, sidewalks_m2: v } })} />
-          <Num label="Lin?aire r?seaux" value={local.vrd.vrd?.networks_linear_m ?? 0} unit="ml" step={10} onChange={(v) => patchLocal("vrd", { vrd: { ...(local.vrd.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 }), enabled: true, networks_linear_m: v } })} />
-          <Num label="Co?t voirie" value={local.vrd.vrd?.road_cost_per_m2 ?? 0} unit="?/m?" step={10} onChange={(v) => patchLocal("vrd", { vrd: { ...(local.vrd.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 }), enabled: true, road_cost_per_m2: v } })} />
-          <Num label="Co?t r?seaux" value={local.vrd.vrd?.networks_cost_per_ml ?? 0} unit="?/ml" step={10} onChange={(v) => patchLocal("vrd", { vrd: { ...(local.vrd.vrd ?? { enabled: true, road_linear_m: 0, road_width_m: 7, sidewalks_m2: 0, networks_linear_m: 0, road_cost_per_m2: 0, networks_cost_per_ml: 0 }), enabled: true, networks_cost_per_ml: v } })} />
-        </div>
-      ),
-      metrics: (r) => (
-        <div className="grid gap-2 sm:grid-cols-2">
-          <Metric label="Surface voirie" value={`${formatNumber(r.vrd?.road_surface_m2 ?? 0, 0)} m?`} />
-          <Metric label="Trottoirs" value={`${formatNumber(r.vrd?.sidewalks_m2 ?? 0, 0)} m?`} />
-          <Metric label="Co?t voirie" value={`${formatNumber(r.vrd?.road_cost ?? 0, 0)} ?`} />
-          <Metric label="Co?t r?seaux" value={`${formatNumber(r.vrd?.networks_cost ?? 0, 0)} ?`} />
-          <Metric label="Co?t total VRD" value={`${formatNumber(r.vrd?.total_cost ?? 0, 0)} ?`} />
         </div>
       ),
     },
