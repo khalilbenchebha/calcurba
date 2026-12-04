@@ -106,10 +106,13 @@ def verify_password(password: str, stored: str) -> bool:
 
 def _ensure_columns(connection: Any, table: str, columns: dict[str, str]) -> None:
     try:
+        connection.execute("SAVEPOINT ensure_cols")
         rows = connection.execute(f"PRAGMA table_info({table})").fetchall()
+        connection.execute("RELEASE SAVEPOINT ensure_cols")
         existing = {str(row["name"]) for row in rows}
     except Exception:
-        connection.rollback()
+        connection.execute("ROLLBACK TO SAVEPOINT ensure_cols")
+        connection.execute("RELEASE SAVEPOINT ensure_cols")
         rows = connection.execute(
             "SELECT column_name FROM information_schema.columns WHERE table_name = ?",
             (table,),
@@ -118,9 +121,12 @@ def _ensure_columns(connection: Any, table: str, columns: dict[str, str]) -> Non
     for name, definition in columns.items():
         if name not in existing:
             try:
+                connection.execute("SAVEPOINT add_col")
                 connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+                connection.execute("RELEASE SAVEPOINT add_col")
             except Exception:
-                connection.rollback()
+                connection.execute("ROLLBACK TO SAVEPOINT add_col")
+                connection.execute("RELEASE SAVEPOINT add_col")
 
 
 class AuthStore:

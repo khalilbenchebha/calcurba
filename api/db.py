@@ -62,9 +62,12 @@ class ScenarioStore:
         with self._connect() as connection:
             connection.executescript(SCHEMA)
             try:
+                connection.execute("SAVEPOINT add_location")
                 connection.execute("ALTER TABLE scenarios ADD COLUMN location_json TEXT")
+                connection.execute("RELEASE SAVEPOINT add_location")
             except Exception:
-                connection.rollback()
+                connection.execute("ROLLBACK TO SAVEPOINT add_location")
+                connection.execute("RELEASE SAVEPOINT add_location")
 
     def _connect(self) -> Any:
         return connect(self.database)
