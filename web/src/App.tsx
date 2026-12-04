@@ -848,7 +848,8 @@ export default function App() {
 
   if (section === "calculateurs") {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <div className="min-h-screen bg-[#F6F8FA]">
+        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <button type="button" className="btn-ghost text-xs" onClick={() => setSection("dashboard")}>← Tableau de bord</button>
           <button type="button" className="btn-ghost text-xs" onClick={() => setSection("scenario")}>Scénario complet</button>
@@ -860,6 +861,7 @@ export default function App() {
           activeCalculator={activeCalculator}
           onSelectCalculator={setActiveCalculator}
         />
+        </div>
       </div>
     );
   }
@@ -869,8 +871,8 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-paper-300/80 bg-paper-100/90 backdrop-blur">
+    <div className="min-h-screen bg-[#F6F8FA]">
+      <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-baseline gap-3">
             {navHistory.length > 0 ? (
